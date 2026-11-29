@@ -1,0 +1,4 @@
+- Unified blur: the full player, lyrics screen and playlist/album/folder headers now use the same soft blur as the mini player
+- The blurred cover now looks the same on every Android version (before, it only blurred on Android 12+)
+- Same blur style shared with the home-screen widget
+- Widget: choose the cover shape (default, square or circular), same as the main player

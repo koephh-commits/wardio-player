@@ -1,0 +1,6 @@
+{
+  "name": "Wardio",
+  "description": "Modern open source local music player for Android with rich customization",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

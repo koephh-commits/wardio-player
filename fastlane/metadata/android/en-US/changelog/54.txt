@@ -1,0 +1,2 @@
+- With shuffle on, "Play next" now reliably plays the song you picked next instead of a random one
+- Removing a song from the queue or moving it up while shuffling no longer makes the player skip a song

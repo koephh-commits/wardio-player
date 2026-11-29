@@ -1,0 +1,4 @@
+- Fix: Bass Boost and Spatial Audio were too subtle to notice (on loud songs the headroom limiter ate most of the boost). Both are now clearly audible
+- Bass Boost: stronger low shelf, much stronger harmonics (so phone speakers and earbuds also sound bassier), and extra headroom — the sound gets bass-heavier, so the overall level is a little lower while it is on
+- Spatial Audio: wider stereo, pseudo-stereo for near-mono songs (cancels in mono), and a more present room — without a change in loudness
+- Both default to 80% strength

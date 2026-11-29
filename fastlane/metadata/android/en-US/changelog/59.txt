@@ -1,0 +1,1 @@
+- Fixed: the "Play next" queue (and its floating bubble) is no longer cleared when you tap a song in a list or in search; the queued songs now play right after the song you picked

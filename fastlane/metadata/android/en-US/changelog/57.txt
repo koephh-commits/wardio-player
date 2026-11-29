@@ -1,0 +1,4 @@
+- New floating queue bubble: songs queued with "Play next" now show a draggable circle (progress ring, count badge) that opens the queue sheet
+- In the sheet you can play a queued song, drag to reorder, remove one song or clear them all
+- Songs in the queue now play in the order they were added, also in shuffle mode
+- "Play next" on the song that is already playing now shows a hint instead of queueing it; queued songs get "Move to front" and "Remove from queue" in their options

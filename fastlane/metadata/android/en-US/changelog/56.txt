@@ -1,0 +1,2 @@
+- Fixed a crash when opening the equalizer screen while the track changes (equalizer effect was read while being rebuilt)
+- Audio effects are now swapped safely and released properly after a crossfade

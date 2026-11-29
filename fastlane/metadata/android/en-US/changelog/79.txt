@@ -1,0 +1,3 @@
+- Improvement: The cover glow now follows the real cover shape (circle, square or rounded) instead of a fixed square
+- Improvement: Redesigned the mini player on the lyrics screen: elapsed / total time, a highlighted play button and a minimize button inside the controls row
+- Removed: the lyrics speed (1x) button

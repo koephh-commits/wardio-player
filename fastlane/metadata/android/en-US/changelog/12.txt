@@ -1,0 +1,3 @@
+- Fixed notification sometimes staying after exiting the app while paused
+- Richer, wider reverb (denser tail, more stereo spread)
+- Fixed a brief delay/glitch when opening visualizer settings from the player options sheet

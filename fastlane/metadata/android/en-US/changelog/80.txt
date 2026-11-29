@@ -1,0 +1,5 @@
+- Fix: crackling with the Electronic Echo (and other loud reverb presets) — the reverb limiter had a hard jump when the signal went over full scale
+- Fix: real-IR (WAV) reverb sometimes silent until the level slider was moved — a crossfade left its level at 0 and choosing a space did not re-apply the saved level
+- Fix: clicks, stops or a jump to the next song when leaving Settings or the Equalizer — the library is no longer fully re-scanned on every return, and the scan runs at background priority
+- Improvement: the real-IR reverb uses about half the CPU (both channels in one transform); IR kernels are built off the audio thread and cached
+- Improvement: a glitch in the audio pipeline now rebuilds the player at the same position instead of skipping the song

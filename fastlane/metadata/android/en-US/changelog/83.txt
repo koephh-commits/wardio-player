@@ -1,0 +1,3 @@
+- Improvement: the lyrics screen player buttons now match the full player — separate round Previous / Play / Next buttons instead of the joined pill with a rectangular play button
+- Improvement: the lyrics screen Play/Pause uses the same animated play-pause icon as the full player (also on the minimized button)
+- Fix: the "Controls" option in Blur settings now also applies to the lyrics screen player buttons

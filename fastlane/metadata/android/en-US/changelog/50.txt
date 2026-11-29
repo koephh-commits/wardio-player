@@ -1,0 +1,3 @@
+- Fixed playback freezing after changing the pitch or speed several times in a row
+- Playback now recovers by itself if the audio gets stuck
+- Added a playback log you can share from the About screen

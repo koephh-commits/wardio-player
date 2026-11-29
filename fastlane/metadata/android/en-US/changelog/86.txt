@@ -1,0 +1,4 @@
+- New: Bass Boost and Spatial Audio are now fully software effects built into the app's audio pipeline — identical on every phone, no longer dependent on the device's audio effects
+- New: a strength slider for Bass Boost and for Spatial Audio
+- Bass Boost no longer moves the equalizer bands and works with the equalizer off
+- Bass Boost and Spatial Audio now sound the same on both songs during a crossfade

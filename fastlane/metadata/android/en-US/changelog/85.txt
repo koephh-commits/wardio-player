@@ -1,0 +1,3 @@
+- Fix (Portuguese): the dark theme option read "Modo Oscuro" (Spanish); it now reads "Modo Escuro"
+- Fix (Persian): the artists section heading in Search said "Albums"; it now says "Artists"
+- Fix (Russian): the "Good Afternoon" greeting showed "Good Evening"; it now reads "Добрый день"

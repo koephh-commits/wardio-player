@@ -1,0 +1,1 @@
+- New: Wardio now appears in "Open with" for audio files. Opening a file from a file manager plays it in a small popup player (cover, title, artist, play/pause, seek bar) that closes only with the back button or the X button

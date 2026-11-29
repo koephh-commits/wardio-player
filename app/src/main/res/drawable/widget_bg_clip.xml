@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invisible rounded rectangle. Used as the widget root background for the cover-image style so
+     clipToOutline still rounds the corners of the (rectangular) cover picture. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#00000000" />
+    <corners android:radius="28dp" />
+</shape>

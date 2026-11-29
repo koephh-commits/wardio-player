@@ -1,0 +1,168 @@
+# بناء Wardio ونشره — نفس أسلوب Vid2Audio: GitHub Actions بدل Cloud Shell.
+#
+# التشغيل:
+#   - دفع وسم V* يطابق versionName حرفياً (مثال: V3.3.45) => بناء + نشر Release في المستودع العام.
+#   - تشغيل يدوي من تبويب Actions => بناء واختبار فقط، والـ APK يُرفع كـ Artifact (publish=false).
+#
+# الأسرار المطلوبة (Settings > Secrets and variables > Actions في مستودع المصدر):
+#   WARDIO_KEYSTORE_B64      مفتاح التوقيع بصيغة base64
+#   WARDIO_STORE_PASSWORD    كلمة مرور المخزن
+#   WARDIO_KEY_ALIAS         اسم المفتاح (alias)
+#   WARDIO_KEY_PASSWORD      كلمة مرور المفتاح
+#   RELEASE_TOKEN            توكن ينشر Releases في PUB_REPO
+#
+# app/build.gradle.kts لم يُعدَّل: يقرأ KEYSTORE_PATH وSTORE_PASSWORD وKEY_ALIAS وKEY_PASSWORD،
+# والـ workflow يضبطها من الأسرار أعلاه.
+
+name: build-release
+
+on:
+  push:
+    tags: ['V*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'نشر Release في المستودع العام؟'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+      replace:
+        description: 'استبدال APK إن كان الـ Release موجوداً بنفس الوسم؟'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # المستودع العام الذي يحمل ملفات APK فقط (يطابق رابط التحميل في موقع Wardio)
+  PUB_REPO: koephh-commits/wardio-player
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Read version
+        id: ver
+        run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          C=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          if [ -z "$V" ] || [ -z "$C" ]; then
+            echo "::error::versionName/versionCode not found in app/build.gradle.kts"
+            exit 1
+          fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$C" >> "$GITHUB_OUTPUT"
+          echo "tag=V$V" >> "$GITHUB_OUTPUT"
+          echo "apk=Wardio-v${V//./_}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Tag must match versionName
+        if: github.ref_type == 'tag'
+        env:
+          WANT: ${{ steps.ver.outputs.tag }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "$WANT" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName (expected $WANT)"
+            exit 1
+          fi
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Restore signing key
+        env:
+          KS_B64: ${{ secrets.WARDIO_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::error::Secret WARDIO_KEYSTORE_B64 is empty"
+            exit 1
+          fi
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.WARDIO_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.WARDIO_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.WARDIO_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Verify signature and name the APK
+        env:
+          APK: ${{ steps.ver.outputs.apk }}
+        run: |
+          SRC=app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$SRC" ]; then
+            echo "::error::$SRC not found"
+            ls -R app/build/outputs || true
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$SRC" "dist/$APK"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          # قارن بصمة SHA-256 هذه ببصمة نسخة Wardio المنشورة: لو اختلفت فلن تتثبت التحديثات فوقها.
+          "$APKSIGNER" verify --print-certs "dist/$APK" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          ls -l dist
+
+      - name: Remove signing key from runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.ver.outputs.apk }}
+          path: dist/${{ steps.ver.outputs.apk }}
+          retention-days: 14
+
+      - name: Publish Release to public repo
+        if: github.ref_type == 'tag' || inputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VER: ${{ steps.ver.outputs.name }}
+          CODE: ${{ steps.ver.outputs.code }}
+          APK: ${{ steps.ver.outputs.apk }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret RELEASE_TOKEN is empty"
+            exit 1
+          fi
+          NOTES="$RUNNER_TEMP/notes.txt"
+          CL="fastlane/metadata/android/en-US/changelog/$CODE.txt"
+          if [ -f "$CL" ]; then cp "$CL" "$NOTES"; else echo "Wardio v$VER" > "$NOTES"; fi
+
+          if gh release view "$TAG" -R "$PUB_REPO" > /dev/null 2>&1; then
+            if [ "$REPLACE" = "true" ]; then
+              gh release upload "$TAG" "dist/$APK" -R "$PUB_REPO" --clobber
+            else
+              echo "::error::Release $TAG already exists in $PUB_REPO. Bump versionName/versionCode, or run manually with replace=true."
+              exit 1
+            fi
+          else
+            gh release create "$TAG" "dist/$APK" -R "$PUB_REPO" --title "Wardio v$VER" --notes-file "$NOTES"
+          fi
+          echo "Published: https://github.com/$PUB_REPO/releases/tag/$TAG"

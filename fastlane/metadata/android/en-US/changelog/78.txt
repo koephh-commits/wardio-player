@@ -1,0 +1,1 @@
+- Improvement: Crossfade and Automix now use a true equal-power curve (cos / sin), so the volume stays steady through the whole transition instead of dipping in the middle

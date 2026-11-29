@@ -1,0 +1,5 @@
+- Fix: the cover glow now pulses on each beat — it detects the kick/snare onsets in the bass instead of just following the overall level, which stayed high on loud tracks
+- Fix: the glow samples the audio at the Visualizer's full rate (about twice as often), so beats are no longer missed or caught late
+- Fix: the glow is no longer cut off by the screen edge at loud moments, and it rests at a soft level when the music is paused or silent
+- Improvement: smoother glow motion between audio frames, with no extra recomposition of the player
+- Improvement: the playback log now records visualizer start/failure and glow statistics, to make future audio-visual problems diagnosable

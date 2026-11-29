@@ -1,0 +1,3 @@
+- Fix: the home-screen widget buttons (play, pause, next, previous) now work after the app has been closed: the saved song and queue are restored and playback starts
+- Fix: every app language now has the same complete set of texts (missing German, Spanish, Persian, French, Portuguese, Russian and Chinese translations added, wrong or untranslated texts corrected)
+- The crash screen, the playback log, the equalizer preset names and a few empty-state messages are now translated instead of fixed in one language

@@ -1,0 +1,4 @@
+- Sleep timer updated: stop after a set time (5 min to 3 hours) or after a number of songs (1 to 20)
+- Option: let the current song finish when the time is up
+- Option: fade the volume out gently before stopping
+- The Timer button now shows the time left, the songs left, or "Waiting"

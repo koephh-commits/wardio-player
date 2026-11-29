@@ -1,0 +1,2 @@
+- Automix now works differently from Crossfade: it starts the next song as soon as the current one goes silent at its end, or with a short overlap if it never does
+- Crossfade and Automix can no longer be on together: turning one on turns the other off

@@ -1,0 +1,3 @@
+- Deleting a song on Android 11 and newer now asks for the system confirmation immediately
+- Editing song info asks for permission first and can now write the tags into files from other apps
+- Choosing a music folder whose songs are only inside sub-folders no longer ends with an empty library

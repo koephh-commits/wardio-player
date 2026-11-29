@@ -1,0 +1,2 @@
+- Queue sheet: while you drag a song to reorder it, the other songs now slide apart and a dashed outline shows exactly where it will land (the old thin line was hidden under the dragged row)
+- The dragged row is clearly lifted (shadow, accent border, slight zoom) and every queued song is shown as a subtle card

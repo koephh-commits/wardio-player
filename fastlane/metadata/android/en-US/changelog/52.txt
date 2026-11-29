@@ -1,0 +1,1 @@
+- The playback log can now be switched on or off from the About screen, and it is off by default

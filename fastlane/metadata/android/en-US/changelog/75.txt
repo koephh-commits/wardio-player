@@ -1,0 +1,1 @@
+- Fix: when the system kills the app while a song is playing, the home-screen widget no longer keeps showing that song and a pause button; it is redrawn as "no song playing" with a play button that resumes the last session

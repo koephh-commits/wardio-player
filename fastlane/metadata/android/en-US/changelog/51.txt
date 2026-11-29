@@ -1,0 +1,2 @@
+- Playback that gets stuck after changing the pitch now recovers about two seconds faster
+- The playback log is shorter and shows which app version wrote it

@@ -1,0 +1,2 @@
+- Widget: the album cover now always keeps its rounded corners, including covers that are not square (they used to show sharp corners)
+- Widget: the placeholder for songs without a cover is rounded the same way

@@ -1,0 +1,3 @@
+- Bass Boost: stronger again — bigger low-shelf lift, louder harmonics for phone speakers and earbuds, and more headroom, so the bass clearly stands out from the mids (the overall level is lower while it is on; turn the device volume up a little)
+- Spatial Audio: wider stereo, stronger pseudo-stereo for near-mono songs, and a more present room (loudness kept in check)
+- Both still default to 80% strength; drag the slider to 100% for the maximum

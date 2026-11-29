@@ -1,0 +1,2 @@
+- Fix: the Play button on the minimized lyrics player was mirrored (pointing left) in the Arabic layout; it now always points right
+- Improvement: the mini player now uses the same animated play/pause morph as the full player and the lyrics screen, instead of a simple fade between icons
