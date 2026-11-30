@@ -1,6 +1,6 @@
 # Wardio — Guide Reference
 
-**Current version:** 3.3.45 (`versionCode` 89), defined in `app/build.gradle.kts`.
+**Current version:** 3.3.47 (`versionCode` 91), defined in `app/build.gradle.kts`.
 
 In the latest versions of Wardio, the code of the main class, WardioMainActivity.kt, was split to reduce the amount of code within that class. Several functions were extracted and placed in new classes, creating a better code structure. Below, you can see how the code looks after splitting:
 
@@ -64,7 +64,7 @@ The blocks below cover `ui/` (the original refactor of `WardioMainActivity.kt`);
 | `FolderFilterContent`   | Folder filter by tab                           |
 | `WaveformVisualizer`    | Waveform visualizer                            |
 | `OptionButton`          | Round options button                           |
-| `ScrollToCurrentButton` | Floating "scroll to current song" button       |
+| `ScrollToCurrentButton` | Floating "jump to playing song" button (BoxScope; fades when idle, shown only when that song is off-screen; used by the main list + playlist/album/folder details) |
 | `VinylRecordAsyncCover` | Animated vinyl record cover                    |
 | `BouncySwitch`          | Custom animated switch control                 |
 | `SongCoverImage`        | Async-loaded song cover image                  |
@@ -313,7 +313,7 @@ Style 4 (`BG_COVER_IMAGE`) fills the whole widget with the current cover: `Music
 
 ## Cover glow and visualizer data
 
-`PlaybackManager.isCoverGlowEnabled` (persisted in `SettingsManager.isCoverGlowEnabled`, changed through `setCoverGlowEnabled()`) is an independent consumer of the `Visualizer` capture next to the full/mini player visualizer switches. `startVisualizer()` runs when any of the three is on (`needsVisualizerData()`), so the glow no longer requires a visualizer strip to be visible.
+`PlaybackManager.isCoverGlowEnabled` (persisted in `SettingsManager.isCoverGlowEnabled`, changed through `setCoverGlowEnabled()`) is an independent consumer of the `Visualizer` capture next to the full/mini player visualizer switches. `startVisualizer()` only starts the effect while `visualizerWanted()` is true: the UI is visible and either the mini-player strip is on, or the full player is open (`PlaybackManager.setFullPlayerOpen()`, driven by `isPlayerExpanded` in `WardioMainActivity`) with the full-player strip or the glow on. So the glow no longer requires a visualizer strip to be visible, and with only the full-player consumers enabled the `Visualizer` is not created when the app comes back to the foreground (creating it rebuilds the track's effect chain and was heard as a stutter).
 
 **Glow energy.** The glow does not use the 48 display bars. `PlaybackManager.updateCoverGlowEnergy()` runs in the same FFT callback and publishes `coverGlowEnergy` (`StateFlow<Float>`, 0..1). From the raw FFT it takes the mean magnitude of the bass bins (1–7, ~40–300 Hz, weight 0.75) and low-mid bins (8–40, weight 0.25), then mixes two parts: a **level** (raw ÷ a decaying-peak loudness reference, floored at `GLOW_MIN_REFERENCE`, ^1.5; weight 0.35) and an **onset** (how far the frame is above a ~0.45 s running average, ÷ a decaying-peak reference floored at `GLOW_MIN_LIFT`; weight 0.65). The onset part is what makes the glow pulse on each kick/snare — a pure level follower just hovers high on loud tracks. The result is smoothed with time-based attack/release constants (`GLOW_ATTACK_TAU` 35 ms, `GLOW_RELEASE_TAU` 160 ms), so it behaves the same at any capture rate. `stopVisualizer()` resets everything (`resetCoverGlowState()`). Averaging the bars (the old approach) hid the beat: they are dominated by quiet mid/high bins and clipped at 1.2.
 

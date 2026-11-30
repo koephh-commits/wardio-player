@@ -760,9 +760,20 @@ class PlaybackManager private constructor(private val context: Context) {
         savePlaybackState(wasPlaying = startPlayback)
     }
 
-    /** True while anything on screen consumes live audio data (visualizer bars or cover glow). */
-    private fun needsVisualizerData(): Boolean =
-        isFullPlayerVisualizerEnabled || isMiniPlayerVisualizerEnabled || isCoverGlowEnabled
+    /**
+     * True while something on screen consumes live audio data, i.e. the Visualizer effect is worth
+     * its cost. The mini-player strip is visible on the main screens, so with it on the effect
+     * runs whenever the UI is visible (unchanged). The full-player strip and the cover glow are drawn only inside
+     * the full player, so when they are the only consumers the effect runs only while that screen
+     * is open. Creating the effect makes the audio server rebuild the track's effect chain (a
+     * click / dropout), and doing that on every return to the app showed up in the playback log
+     * as a burst of AUDIO UNDERRUN right after "UI visible=true".
+     */
+    private fun visualizerWanted(): Boolean =
+        isUiVisible && (
+            isMiniPlayerVisualizerEnabled ||
+                (isFullPlayerOpen && (isFullPlayerVisualizerEnabled || isCoverGlowEnabled))
+            )
 
     /**
      * True only while WardioMainActivity is started (on screen). The visualizer bars and the cover
@@ -787,8 +798,31 @@ class PlaybackManager private constructor(private val context: Context) {
         }
     }
 
+    /** True while the full-player screen is expanded (set by WardioMainActivity). */
+    @Volatile
+    private var isFullPlayerOpen = false
+
+    /**
+     * The full-player strip and the cover glow need the Visualizer only while the full player is
+     * open (see [visualizerWanted]). With the mini-player strip on, the effect already follows the
+     * UI visibility alone, and with both full-player consumers off nothing depends on this screen,
+     * so in those cases opening / closing the player must not touch the effect.
+     */
+    fun setFullPlayerOpen(open: Boolean) {
+        if (isFullPlayerOpen == open) return
+        isFullPlayerOpen = open
+        PlaybackLog.log("Full player open=$open")
+        if (isMiniPlayerVisualizerEnabled) return
+        if (!isFullPlayerVisualizerEnabled && !isCoverGlowEnabled) return
+        if (open) {
+            if (isPlaying) startVisualizer()
+        } else {
+            stopVisualizer()
+        }
+    }
+
     fun startVisualizer() {
-        if (!needsVisualizerData() || !isUiVisible) {
+        if (!visualizerWanted()) {
             stopVisualizer()
             return
         }
@@ -862,20 +896,20 @@ class PlaybackManager private constructor(private val context: Context) {
     fun toggleFullPlayerVisualizer() {
         isFullPlayerVisualizerEnabled = !isFullPlayerVisualizerEnabled
         settings.isFullPlayerVisualizerEnabled = isFullPlayerVisualizerEnabled
-        if (isFullPlayerVisualizerEnabled) startVisualizer() else if (!needsVisualizerData()) stopVisualizer()
+        if (isFullPlayerVisualizerEnabled) startVisualizer() else if (!visualizerWanted()) stopVisualizer()
     }
 
     fun toggleMiniPlayerVisualizer() {
         isMiniPlayerVisualizerEnabled = !isMiniPlayerVisualizerEnabled
         settings.isMiniPlayerVisualizerEnabled = isMiniPlayerVisualizerEnabled
-        if (isMiniPlayerVisualizerEnabled) startVisualizer() else if (!needsVisualizerData()) stopVisualizer()
+        if (isMiniPlayerVisualizerEnabled) startVisualizer() else if (!visualizerWanted()) stopVisualizer()
     }
 
     @JvmName("applyCoverGlowEnabled")
     fun setCoverGlowEnabled(enabled: Boolean) {
         isCoverGlowEnabled = enabled
         settings.isCoverGlowEnabled = enabled
-        if (enabled) startVisualizer() else if (!needsVisualizerData()) stopVisualizer()
+        if (enabled) startVisualizer() else if (!visualizerWanted()) stopVisualizer()
     }
 
     /**

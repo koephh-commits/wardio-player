@@ -368,6 +368,12 @@ class WardioMainActivity : AppCompatActivity() {
                 }
             }
 
+            // The full-player strip and the cover glow only need the Visualizer effect while the
+            // full player is open (see PlaybackManager.setFullPlayerOpen).
+            LaunchedEffect(isPlayerExpanded) {
+                playbackManager.setFullPlayerOpen(isPlayerExpanded)
+            }
+
             // Permissions logic lifted
             val essentialPermissions = remember {
                 val list = mutableListOf<String>()
@@ -2034,6 +2040,12 @@ fun MainScreen(
                                     modifier = Modifier
                                         .align(Alignment.CenterEnd)
                                         .padding(bottom = bottomPadding)
+                                )
+
+                                ScrollToCurrentButton(
+                                    listState = pageMainListState,
+                                    targetIndex = targetIndex,
+                                    bottomPadding = bottomPadding
                                 )
                             }
                         }

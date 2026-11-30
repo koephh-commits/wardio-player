@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -23,6 +24,8 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -66,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -1979,74 +1983,123 @@ fun OptionButton(
     }
 }
 
+/** How long the "jump to playing song" button stays fully opaque before it fades to see-through. */
+private const val SCROLL_BUTTON_IDLE_MS = 3000L
+
+/** Scrolls so that [index] ends up in the middle of the visible part of the list (clamped at the ends). */
+private suspend fun LazyListState.animateScrollToItemCentered(index: Int) {
+    val info = layoutInfo
+    val visibleHeight = (info.viewportEndOffset - info.afterContentPadding) -
+        (info.viewportStartOffset + info.beforeContentPadding)
+    val itemSize = info.visibleItemsInfo.lastOrNull()?.size ?: 0
+    val offset = -((visibleHeight - itemSize) / 2).coerceAtLeast(0)
+    animateScrollToItem(index, offset)
+}
+
+/**
+ * Floating "jump to the playing song" button for a song list.
+ *
+ * - Appears only when the playing song belongs to this list ([targetIndex] != -1) and is not
+ *   (mostly) on screen, e.g. the user scrolled far away from it. The small arrow shows which way it is.
+ * - Fully opaque while touched and for [SCROLL_BUTTON_IDLE_MS] after it appears, then it fades to a
+ *   see-through look so it does not hide the covers underneath.
+ * - Tap = smooth scroll that puts the playing song in the middle of the list.
+ *
+ * Must be called inside the same Box that holds the list; it aligns itself bottom-start
+ * (opposite the fast scrollbar), just above the mini player ([bottomPadding]).
+ */
 @Composable
-fun ScrollToCurrentButton(
+fun BoxScope.ScrollToCurrentButton(
     listState: LazyListState,
     targetIndex: Int,
-    label: String? = null,
+    bottomPadding: Dp,
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
-    var isExpanded by remember { mutableStateOf(false) }
 
-    val isVisible by remember(targetIndex) {
+    // 0 = hidden (song is on screen, or not in this list), -1 = song is above, 1 = song is below.
+    val direction by remember(listState, targetIndex) {
         derivedStateOf {
-            if (targetIndex == -1) false
-            else {
-                val layoutInfo = listState.layoutInfo
-                val visibleIndices = layoutInfo.visibleItemsInfo.map { it.index }
-                !visibleIndices.contains(targetIndex)
+            val info = listState.layoutInfo
+            if (targetIndex < 0 || info.visibleItemsInfo.isEmpty()) {
+                0
+            } else {
+                // The usable area excludes the content padding (the mini player sits in it).
+                val top = info.viewportStartOffset + info.beforeContentPadding
+                val bottom = info.viewportEndOffset - info.afterContentPadding
+                val item = info.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+                if (item == null) {
+                    if (listState.firstVisibleItemIndex > targetIndex) -1 else 1
+                } else {
+                    val shown = minOf(item.offset + item.size, bottom) - maxOf(item.offset, top)
+                    when {
+                        shown >= item.size / 2 -> 0
+                        item.offset < top -> -1
+                        else -> 1
+                    }
+                }
             }
         }
     }
+    val isShown = direction != 0
 
-    LaunchedEffect(isVisible) {
-        if (isVisible) {
-            isExpanded = true
-            delay(4000)
-            isExpanded = false
+    // Keep the last direction so the arrow does not vanish while the button fades out.
+    val lastDirection = remember { intArrayOf(1) }
+    if (direction != 0) lastDirection[0] = direction
+    val arrowUp = lastDirection[0] < 0
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var isIdle by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isShown, isPressed) {
+        isIdle = false
+        if (isShown && !isPressed) {
+            delay(SCROLL_BUTTON_IDLE_MS)
+            isIdle = true
         }
     }
 
+    val buttonAlpha by animateFloatAsState(
+        targetValue = if (isIdle) 0.4f else 1f,
+        animationSpec = tween(450),
+        label = "scrollToCurrentAlpha"
+    )
+
     AnimatedVisibility(
-        visible = isVisible,
+        visible = isShown,
         enter = fadeIn() + scaleIn(),
         exit = fadeOut() + scaleOut(),
         modifier = modifier
+            .align(Alignment.BottomStart)
+            .padding(start = 16.dp, bottom = bottomPadding + 72.dp)
     ) {
         Surface(
             onClick = {
-                coroutineScope.launch {
-                    listState.animateScrollToItem(targetIndex)
-                }
+                coroutineScope.launch { listState.animateScrollToItemCentered(targetIndex) }
             },
+            interactionSource = interactionSource,
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             tonalElevation = 8.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
-                .height(56.dp)
-                .shadow(8.dp, CircleShape)
-                .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessLow))
+                .size(48.dp)
+                .alpha(buttonAlpha)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = if (isExpanded && !label.isNullOrEmpty()) 20.dp else 16.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp)
-                )
-                if (isExpanded && !label.isNullOrEmpty()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    if (arrowUp) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                    Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(22.dp))
+                    if (!arrowUp) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }

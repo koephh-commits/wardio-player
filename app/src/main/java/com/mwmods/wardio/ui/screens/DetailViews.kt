@@ -35,6 +35,7 @@ import com.mwmods.wardio.tools.PlaybackManager
 import com.mwmods.wardio.tools.SettingsManager
 import com.mwmods.wardio.tools.Song
 import com.mwmods.wardio.ui.components.FastScrollbar
+import com.mwmods.wardio.ui.components.ScrollToCurrentButton
 import com.mwmods.wardio.ui.components.SongCoverImage
 import com.mwmods.wardio.ui.components.SongItem
 import com.mwmods.wardio.ui.data.Album
@@ -417,6 +418,12 @@ fun PlaylistDetailView(
                 .align(Alignment.CenterEnd)
                 .padding(bottom = bottomPadding)
         )
+
+        ScrollToCurrentButton(
+            listState = listState,
+            targetIndex = targetIndex,
+            bottomPadding = bottomPadding
+        )
     }
 }
 
@@ -738,6 +745,12 @@ fun AlbumDetailView(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(bottom = bottomPadding)
+        )
+
+        ScrollToCurrentButton(
+            listState = listState,
+            targetIndex = targetIndex,
+            bottomPadding = bottomPadding
         )
     }
 }
@@ -1128,6 +1141,12 @@ fun FolderDetailView(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(bottom = bottomPadding)
+        )
+
+        ScrollToCurrentButton(
+            listState = listState,
+            targetIndex = targetIndex,
+            bottomPadding = bottomPadding
         )
     }
 }

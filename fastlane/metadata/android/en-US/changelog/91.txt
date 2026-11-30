@@ -1,0 +1,1 @@
+- New: a floating "jump to the playing song" button on the song lists (All, Favorites, playlists, albums, folders). It appears only when the playing song is off-screen, shows an arrow for the direction, fades to semi-transparent when you are not touching it, and one tap scrolls to the song and centers it

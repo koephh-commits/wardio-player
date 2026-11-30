@@ -1,0 +1,2 @@
+- Fix: audio stutter when returning to the app. When only the full-player visualizer / cover glow is on, the visualizer now starts only while the full player is open, instead of every time the app comes to the foreground (the mini-player visualizer is unchanged)
+- If stuttering still happens, enable the playback log in the About screen and share it with the report
