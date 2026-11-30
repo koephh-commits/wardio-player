@@ -122,8 +122,22 @@ jobs:
           mkdir -p dist
           cp "$SRC" "dist/$APK"
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          echo "apksigner: $APKSIGNER"
+          "$APKSIGNER" --version || true
+          # يُطبع ناتج apksigner كاملاً (stdout وstderr) ويُحكم على رمز خروجه هو،
+          # لا على فلتر grep (الصدفة الافتراضية bash -e بلا pipefail، وgrep بلا تطابق يُسقط الخطوة).
           # قارن بصمة SHA-256 هذه ببصمة نسخة Wardio المنشورة: لو اختلفت فلن تتثبت التحديثات فوقها.
-          "$APKSIGNER" verify --print-certs "dist/$APK" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          RC=0
+          "$APKSIGNER" verify -v --print-certs "dist/$APK" > "$RUNNER_TEMP/apksigner.txt" 2>&1 || RC=$?
+          cat "$RUNNER_TEMP/apksigner.txt"
+          echo "apksigner exit code: $RC"
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::apksigner verify failed (exit code $RC)"
+            exit 1
+          fi
+          if ! grep -qE 'Signer #1 certificate SHA-256' "$RUNNER_TEMP/apksigner.txt"; then
+            echo "::warning::apksigner did not print a certificate SHA-256 line; check the output above"
+          fi
           ls -l dist
 
       - name: Remove signing key from runner
@@ -131,6 +145,8 @@ jobs:
         run: rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Upload APK as workflow artifact
+        # يُرفع حتى لو فشل التحقق (للاختبار اليدوي)، والنشر أدناه يبقى مشروطاً بنجاح كل ما قبله
+        if: ${{ !cancelled() && hashFiles('dist/*.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.ver.outputs.apk }}

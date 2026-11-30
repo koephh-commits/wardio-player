@@ -1,0 +1,2 @@
+- Playback: less background work and a larger audio buffer, to reduce stuttering after leaving the app with the Home button (the visualizer only runs while the app is visible, the widget skips identical updates, and the player keeps the CPU awake while playing)
+- If stuttering still happens, enable the playback log in the About screen and share it with the report

@@ -1,6 +1,6 @@
 # Wardio — Guide Reference
 
-**Current version:** 3.3.44 (`versionCode` 88), defined in `app/build.gradle.kts`.
+**Current version:** 3.3.45 (`versionCode` 89), defined in `app/build.gradle.kts`.
 
 In the latest versions of Wardio, the code of the main class, WardioMainActivity.kt, was split to reduce the amount of code within that class. Several functions were extracted and placed in new classes, creating a better code structure. Below, you can see how the code looks after splitting:
 
