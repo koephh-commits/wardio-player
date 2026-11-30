@@ -584,6 +584,13 @@ class PlaybackManager private constructor(private val context: Context) {
         @Volatile
         private var INSTANCE: PlaybackManager? = null
 
+        /**
+         * The instance if one already exists, otherwise null. Unlike [getInstance] it never creates
+         * one (creating it also starts and binds MusicService), so it is safe for code that only
+         * wants to look, such as the idle timer in [AppExit].
+         */
+        fun peekInstance(): PlaybackManager? = INSTANCE
+
         fun getInstance(context: Context): PlaybackManager {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: PlaybackManager(context.applicationContext).also { 
@@ -835,9 +842,18 @@ class PlaybackManager private constructor(private val context: Context) {
         val sessionId = musicService?.getAudioSessionId() ?: 0
         if (sessionId == 0) return
 
+        // The new effect is kept in a local until it is fully set up. It used to be created inside
+        // `visualizer = Visualizer(...).apply { ... }`, so when captureSize / the listener /
+        // `enabled` threw, the freshly created native effect was never assigned anywhere and never
+        // released (it holds an audio-effect slot until the finalizer runs), while `visualizer`
+        // kept pointing at the old, already-released instance.
+        var created: Visualizer? = null
         try {
             visualizer?.release()
-            visualizer = Visualizer(sessionId).apply {
+            visualizer = null
+            val fresh = Visualizer(sessionId)
+            created = fresh
+            fresh.apply {
                 captureSize = Visualizer.getCaptureSizeRange()[1]
                 setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                     override fun onWaveFormDataCapture(v: Visualizer?, data: ByteArray?, samplingRate: Int) {}
@@ -876,16 +892,24 @@ class PlaybackManager private constructor(private val context: Context) {
                         "maxRate=${Visualizer.getMaxCaptureRate()}mHz"
                 )
             }
+            visualizer = fresh
         } catch (e: Exception) {
             e.printStackTrace()
+            try { created?.release() } catch (_: Exception) {}
             PlaybackLog.log("visualizer start FAILED: session=$sessionId ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
     fun stopVisualizer() {
-        visualizer?.enabled = false
-        visualizer?.release()
+        // Cleared first, and each call guarded: `enabled = false` throws IllegalStateException on an
+        // instance that was already released, which used to skip release() / the reset below and
+        // propagate to the caller.
+        val v = visualizer
         visualizer = null
+        if (v != null) {
+            try { v.enabled = false } catch (_: Exception) {}
+            try { v.release() } catch (_: Exception) {}
+        }
         val resetData = FloatArray(48) { 0.1f }
         lastMagnitudes = resetData
         _visualizerData.value = resetData
@@ -2103,6 +2127,16 @@ class PlaybackManager private constructor(private val context: Context) {
 
     fun updatePlayingState(playing: Boolean) {
         isPlaying = playing
+    }
+
+    /**
+     * Asks the bound MusicService to close the whole app (see [MusicService.quitApp]).
+     * Returns false when the service is not bound, so the caller can finish the exit itself.
+     */
+    fun quitService(): Boolean {
+        val service = musicService ?: return false
+        service.quitApp()
+        return true
     }
 
     var isInAnyPlaylist by mutableStateOf(false)

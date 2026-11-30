@@ -29,6 +29,7 @@ import com.mwmods.wardio.R
 import com.mwmods.wardio.audio.WardioPlayerSlot
 import com.mwmods.wardio.audio.ReverbAudioProcessor
 import com.mwmods.wardio.audio.LoudnessEffect
+import com.mwmods.wardio.ui.activities.ExternalPlayerActivity
 import com.mwmods.wardio.ui.activities.WardioMainActivity
 import kotlinx.coroutines.*
 import android.media.audiofx.Equalizer
@@ -67,10 +68,10 @@ class MusicService : MediaBrowserServiceCompat() {
     private val binder = MusicBinder()
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
 
-    // Set the instant the service starts tearing itself down (ACTION_CLOSE,
-    // onTaskRemoved-while-not-playing). Guards showNotification()/startForeground()
-    // against a late-arriving async coroutine (e.g. pause()'s album-art fetch, or the
-    // 5-minute pauseTimeoutJob) resurrecting the notification and foreground state
+    // Set the instant the service starts tearing itself down (ACTION_CLOSE, quitApp()).
+    // Guards showNotification()/startForeground()
+    // against a late-arriving async coroutine (e.g. pause()'s album-art fetch)
+    // resurrecting the notification and foreground state
     // right after they were deliberately removed — stopSelf()/stopForeground() don't
     // cancel already-in-flight serviceScope work, only onDestroy() does, and that can
     // run after such a coroutine resumes.
@@ -130,14 +131,17 @@ class MusicService : MediaBrowserServiceCompat() {
         const val ACTION_SHUFFLE = "com.mwmods.wardio.ACTION_SHUFFLE"
         const val ACTION_FAVORITE = "com.mwmods.wardio.ACTION_FAVORITE"
         const val ACTION_CLOSE = "com.mwmods.wardio.ACTION_CLOSE"
-        const val PAUSE_TIMEOUT_MS = 5 * 60 * 1000L
+
+        /** The X button: closes the whole app for good (see [quitApp]). */
+        const val ACTION_QUIT = "com.mwmods.wardio.ACTION_QUIT"
+
+        /** Longest side (px) of the cover used for the notification / media session (see fetchAlbumArt). */
+        private const val NOTIFICATION_ART_MAX_PX = 640
     }
 
     inner class MusicBinder : Binder() {
         fun getService(): MusicService = this@MusicService
     }
-
-    private var pauseTimeoutJob: Job? = null
 
     // Tracks whether onPrimaryReady/onSecondaryReady has already fired for the current
     // media item, since ExoPlayer's STATE_READY can be (re)reported (e.g. after a seek)
@@ -301,6 +305,8 @@ class MusicService : MediaBrowserServiceCompat() {
                                 updatePlaybackState()
                             })
                         }
+                        // The X of the media controls (Android 13+ draws them from the session).
+                        "close" -> quitApp()
                     }
                 }
 
@@ -636,6 +642,7 @@ class MusicService : MediaBrowserServiceCompat() {
                 })
             }
             ACTION_CLOSE -> closePlayback()
+            ACTION_QUIT -> quitApp()
         }
         return START_STICKY
     }
@@ -646,7 +653,6 @@ class MusicService : MediaBrowserServiceCompat() {
      */
     fun closePlayback() {
         isShuttingDown = true
-        pauseTimeoutJob?.cancel()
         primarySlot?.player?.pause()
         secondarySlot?.player?.pause()
         PlaybackManager.getInstance(applicationContext).updatePlayingState(false)
@@ -654,8 +660,40 @@ class MusicService : MediaBrowserServiceCompat() {
         stopSelf()
     }
 
+    /**
+     * Closes the whole app for good: pauses, saves the session, takes the media controls and the
+     * notification down, stops the service, and lets [AppExit] finish every screen and end the
+     * process. Used by the X button (notification and media controls), by the app being swiped
+     * away from Recents while nothing plays, and by the 3-minute idle timer.
+     */
+    fun quitApp() {
+        isShuttingDown = true
+        cancelSleepFade()
+        primarySlot?.player?.pause()
+        secondarySlot?.player?.pause()
+        val pm = PlaybackManager.getInstance(applicationContext)
+        pm.updatePlayingState(false)
+        try {
+            pm.savePlaybackState(wasPlaying = false)
+        } catch (e: Exception) {
+            Log.w("MusicService", "Could not save the session before exiting", e)
+        }
+        // So the home-screen widget does not stay on "playing" once the process is gone; its play
+        // button brings the saved session back (see handleColdStart).
+        updateWidget()
+        abandonAudioFocus()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        mediaSession?.isActive = false
+        mediaSession?.release()
+        stopSelf()
+        AppExit.exitNow()
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
+        // The "Open with" popup lives in its own task and never uses this service, so that task
+        // going away says nothing about the app: leave everything as it is.
+        if (rootIntent?.component?.className == ExternalPlayerActivity::class.java.name) return
         val pm = PlaybackManager.getInstance(this)
         val song = pm.currentSong
         // Reads pm.isPlaying (a synchronously-updated mutableStateOf flipped the instant
@@ -677,12 +715,9 @@ class MusicService : MediaBrowserServiceCompat() {
                 showNotification(song, true, art)
             }
         } else {
-            // Nothing is playing: there's no reason to keep a foreground service and notification
-            // lingering around, so shut down cleanly instead of leaving a broken/empty notification.
-            isShuttingDown = true
-            pauseTimeoutJob?.cancel()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            // Nothing is playing and the app was swiped away: close it for good (service,
+            // notification and process), not just the service.
+            quitApp()
         }
     }
 
@@ -1300,8 +1335,12 @@ class MusicService : MediaBrowserServiceCompat() {
 
     private suspend fun fetchAlbumArt(song: Song): android.graphics.Bitmap? {
         val loader = this.imageLoader
+        // Bounded size: this runs on every pause / resume / skip / favorite / shuffle and the result is
+        // kept by the notification and the media session. Without a size the ORIGINAL cover was
+        // decoded and then copied once more (a 3000x3000 cover = 2 x 36 MB per call).
         val request = ImageRequest.Builder(this)
             .data(song.coverUrl ?: song.uri)
+            .size(NOTIFICATION_ART_MAX_PX)
             .allowHardware(false)
             .build()
 
@@ -1320,21 +1359,9 @@ class MusicService : MediaBrowserServiceCompat() {
     }
 
     fun pause() {
+        // No timer here: AppExit closes the whole app after 3 idle minutes (nothing playing,
+        // nobody touching the app), which also takes this service down.
         cancelSleepFade()
-        pauseTimeoutJob?.cancel()
-        pauseTimeoutJob = serviceScope.launch {
-            delay(PAUSE_TIMEOUT_MS)
-            isShuttingDown = true
-            PlaybackManager.getInstance(applicationContext).savePlaybackState(wasPlaying = false)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE)
-            } else {
-                @Suppress("DEPRECATION")
-                stopForeground(true)
-            }
-            mediaSession?.release()
-            stopSelf()
-        }
 
         primarySlot?.player?.pause()
         secondarySlot?.player?.pause()
@@ -1351,7 +1378,6 @@ class MusicService : MediaBrowserServiceCompat() {
 
     fun resume() {
         isShuttingDown = false
-        pauseTimeoutJob?.cancel()
         requestAudioFocus()
         if (sleepVolumeNeedsRestore) {
             // A sleep-timer fade-out left the volume at zero.
@@ -1728,11 +1754,12 @@ class MusicService : MediaBrowserServiceCompat() {
         ).build()
         stateBuilder.addCustomAction(shuffleAction)
 
-        val favIcon = if (currentSong?.isFavorite == true) R.drawable.ic_favorite else R.drawable.ic_favorite_border
-        val favoriteAction = android.support.v4.media.session.PlaybackStateCompat.CustomAction.Builder(
-            "favorite", "Favorite", favIcon
+        // The X replaces the old heart: closes the whole app (see quitApp). Android 13+ draws the
+        // media notification from these session actions, not from the notification's own buttons.
+        val closeSessionAction = android.support.v4.media.session.PlaybackStateCompat.CustomAction.Builder(
+            "close", getString(R.string.notification_close), R.drawable.ic_close
         ).build()
-        stateBuilder.addCustomAction(favoriteAction)
+        stateBuilder.addCustomAction(closeSessionAction)
 
         mediaSession?.setPlaybackState(stateBuilder.build())
     }
@@ -1775,7 +1802,6 @@ class MusicService : MediaBrowserServiceCompat() {
 
         val pm = PlaybackManager.getInstance(this)
         val isShuffleOn = pm.isShuffle
-        val isFav = song.isFavorite
 
         val shuffleAction = NotificationCompat.Action(
             if (isShuffleOn) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle,
@@ -1783,16 +1809,11 @@ class MusicService : MediaBrowserServiceCompat() {
             getServicePendingIntent(ACTION_SHUFFLE)
         )
 
-        val favoriteAction = NotificationCompat.Action(
-            if (isFav) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
-            getString(R.string.option_favorite),
-            getServicePendingIntent(ACTION_FAVORITE)
-        )
-
-        val closeAction = NotificationCompat.Action(
-            android.R.drawable.ic_menu_close_clear_cancel,
+        // The X (replaces the old heart): closes the whole app for good, see quitApp().
+        val quitAction = NotificationCompat.Action(
+            R.drawable.ic_close,
             getString(R.string.notification_close),
-            getServicePendingIntent(ACTION_CLOSE)
+            getServicePendingIntent(ACTION_QUIT)
         )
 
         val previousAction = NotificationCompat.Action(
@@ -1826,8 +1847,7 @@ class MusicService : MediaBrowserServiceCompat() {
 
         val notification = notificationBuilder
             .addAction(shuffleAction)
-            .addAction(favoriteAction)
-            .addAction(closeAction)
+            .addAction(quitAction)
             .setStyle(androidx.media.app.NotificationCompat.MediaStyle()
                 .setShowActionsInCompactView(0, 1, 2)
                 .setMediaSession(mediaSession?.sessionToken))
@@ -1866,7 +1886,6 @@ class MusicService : MediaBrowserServiceCompat() {
         secondarySlot?.player?.removeListener(secondaryPlayerListener)
         secondarySlot?.release()
         mediaSession?.release()
-        pauseTimeoutJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()
     }

@@ -111,7 +111,7 @@ height="40">](https://f-droid.org/es/packages/com.mwmods.wardio/)
 
 ## 🏷 Version
 
-Current version: **3.3.47** (`versionCode` 91). See `fastlane/metadata/android/en-US/changelog/` for release notes and `TECHNICAL_REFERENCE.md` for the code structure.
+Current version: **3.3.51** (`versionCode` 95). See `fastlane/metadata/android/en-US/changelog/` for release notes and `TECHNICAL_REFERENCE.md` for the code structure.
 
 ## 🛠 Build Requirements
 

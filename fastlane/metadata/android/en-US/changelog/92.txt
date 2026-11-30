@@ -1,0 +1,1 @@
+- Improve: the "jump to the playing song" button now scrolls smoothly. For a far song it jumps close to it first and only glides the last few rows, instead of animating through the whole list

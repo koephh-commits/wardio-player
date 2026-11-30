@@ -1,0 +1,4 @@
+- New: the X button in the player notification and media controls (it replaces the heart) closes the app completely: music stops, the notification disappears and the app is removed from Recents
+- Improve: the app now closes completely when swiped away from Recents while nothing is playing (it used to leave the process running)
+- Improve: when the music is stopped and the app is left idle for 3 minutes (no touches), it closes completely (it used to only stop the service after 5 minutes and stay open)
+- Improve: the WAKE_LOCK permission that the player's wake lock needs is now declared explicitly, so background playback with the screen off does not depend on another library adding it

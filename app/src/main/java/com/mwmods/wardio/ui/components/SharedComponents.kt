@@ -1986,14 +1986,18 @@ fun OptionButton(
 /** How long the "jump to playing song" button stays fully opaque before it fades to see-through. */
 private const val SCROLL_BUTTON_IDLE_MS = 3000L
 
-/** Scrolls so that [index] ends up in the middle of the visible part of the list (clamped at the ends). */
-private suspend fun LazyListState.animateScrollToItemCentered(index: Int) {
+/**
+ * Jumps straight to [index] (no animation) and puts it in the middle of the visible part of the
+ * list (clamped at the ends). Nothing between the old and new position is composed or drawn,
+ * so it is instant even on low-end phones.
+ */
+private suspend fun LazyListState.jumpToItemCentered(index: Int) {
     val info = layoutInfo
     val visibleHeight = (info.viewportEndOffset - info.afterContentPadding) -
         (info.viewportStartOffset + info.beforeContentPadding)
     val itemSize = info.visibleItemsInfo.lastOrNull()?.size ?: 0
     val offset = -((visibleHeight - itemSize) / 2).coerceAtLeast(0)
-    animateScrollToItem(index, offset)
+    scrollToItem(index, offset)
 }
 
 /**
@@ -2003,7 +2007,7 @@ private suspend fun LazyListState.animateScrollToItemCentered(index: Int) {
  *   (mostly) on screen, e.g. the user scrolled far away from it. The small arrow shows which way it is.
  * - Fully opaque while touched and for [SCROLL_BUTTON_IDLE_MS] after it appears, then it fades to a
  *   see-through look so it does not hide the covers underneath.
- * - Tap = smooth scroll that puts the playing song in the middle of the list.
+ * - Tap = instant jump that puts the playing song in the middle of the list.
  *
  * Must be called inside the same Box that holds the list; it aligns itself bottom-start
  * (opposite the fast scrollbar), just above the mini player ([bottomPadding]).
@@ -2076,7 +2080,7 @@ fun BoxScope.ScrollToCurrentButton(
     ) {
         Surface(
             onClick = {
-                coroutineScope.launch { listState.animateScrollToItemCentered(targetIndex) }
+                coroutineScope.launch { listState.jumpToItemCentered(targetIndex) }
             },
             interactionSource = interactionSource,
             shape = CircleShape,

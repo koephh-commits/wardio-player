@@ -1,6 +1,6 @@
 # Wardio — Guide Reference
 
-**Current version:** 3.3.47 (`versionCode` 91), defined in `app/build.gradle.kts`.
+**Current version:** 3.3.51 (`versionCode` 95), defined in `app/build.gradle.kts`.
 
 In the latest versions of Wardio, the code of the main class, WardioMainActivity.kt, was split to reduce the amount of code within that class. Several functions were extracted and placed in new classes, creating a better code structure. Below, you can see how the code looks after splitting:
 
@@ -251,10 +251,11 @@ Playback service, data providers, and app-wide managers.
 | File                          | Description                                                                 |
 | ------------------------------ | ----------------------------------------------------------------------------- |
 | `MusicService.kt`             | Foreground playback service; MediaSession, notifications (platform effects left here: Equalizer and LoudnessEnhancer only) |
+| `AppExit.kt`                  | Closes the whole app (screens, notification, process) from the X button, a swipe from Recents while nothing plays, or 3 idle minutes; installed from `WardioApplication` |
 | `PlaybackManager.kt`          | Core playback orchestration (1939 lines)                                    |
 | `MusicProvider.kt`            | Scans/provides device music library (595 lines)                             |
 | `SettingsManager.kt`          | App settings persistence (558 lines)                                        |
-| `AudioThumbnailFetcher.kt`    | Fetches/generates album art thumbnails (232 lines)                          |
+| `AudioThumbnailFetcher.kt`    | Fetches/generates album art thumbnails. The fallback decoders (embedded picture, `Song.jpg`, `cover.jpg`) sample large art down to the requested size (capped at 1536 px) instead of decoding it at full resolution                          |
 | `BuiltInEqPresets.kt`         | Built-in equalizer preset definitions                                       |
 | `MetadataManager.kt`          | Reads/writes song metadata                                                  |
 | `PlaylistBackupManager.kt`    | Export/import playlist backups                                              |
@@ -300,6 +301,17 @@ The widget buttons are `PendingIntent.getService` intents for `MusicService`. Wh
 When the system restarts the service after killing the process, `START_STICKY` delivers a null intent; with no player, `onStartCommand` redraws the widget as "no song playing" and stops (a process death has no callback, so this restart is the first chance to fix the stale widget). A force-stop (swipe-clear on some OEM skins) runs no code at all and cancels the widget's PendingIntents until the app is opened again; that cannot be fixed from inside the app.
 
 A second tap while this runs is ignored (`coldStartJob`). With nothing saved to play, the service stops itself. `showNotification` catches `IllegalStateException` from `startForeground` (Android 12+ background-start refusal) and posts the notification normally instead of crashing.
+
+## Background playback and closing the app
+
+**Files:** `tools/MusicService.kt` (`onTaskRemoved`, `quitApp`, `showNotification`, `updatePlaybackState`), `tools/AppExit.kt`, `tools/PlaybackManager.kt` (`peekInstance`, `quitService`), `WardioApplication.kt`
+
+- **Playing keeps playing.** `MusicService` is a started + bound foreground service (`foregroundServiceType="mediaPlayback"`, `stopWithTask="false"`, `START_STICKY`). Swiping the app from Recents while a song plays only rebuilds the notification (`onTaskRemoved`); the music, notification and media controls stay. ExoPlayer holds a partial wake lock while playing (`setWakeMode(WAKE_MODE_LOCAL)`), which needs the `WAKE_LOCK` permission declared in the manifest.
+- **Nothing playing + swiped away = closed for good.** `onTaskRemoved` with `pm.isPlaying == false` calls `MusicService.quitApp()`. The task of the "Open with" popup (`ExternalPlayerActivity`, own task) is ignored there.
+- **`quitApp()`** pauses both slots, saves the session (`savePlaybackState(false)`), redraws the widget, abandons audio focus, removes the foreground notification, releases the MediaSession, `stopSelf()`s and calls `AppExit.exitNow()`, which finishes every live activity with `finishAndRemoveTask()` (so nothing is left in Recents), cancels the app's notifications and kills the process after 700 ms (time for the widget redraw). `stopSelf()` is a synchronous binder call, so a `START_STICKY` restart is not scheduled for the dying process. The widget's play button still brings the saved session back (`handleColdStart`).
+- **The X button.** It replaces the old heart in the player notification: `ACTION_QUIT` on the notification (Android 12 and older) and the session custom action `"close"` in `updatePlaybackState()` (Android 13+ draws the media notification from the session's custom actions, not from the notification's own buttons). Both end in `quitApp()`. The favorite toggle is still in the app's player; `ACTION_FAVORITE` / the `"favorite"` custom action handlers are kept but no longer advertised. `ACTION_CLOSE` (also the notification's delete intent) still only pauses and stops the service.
+- **Idle timeout (`AppExit`).** `AppExit.install()` runs in `Application.onCreate`, so it also covers a process started only for a widget tap. Every 5 s it checks: if `PlaybackManager.peekInstance()?.isPlaying` is true, or an `ExternalPlayerActivity` is alive, the app is busy; otherwise, after `IDLE_TIMEOUT_MS` (3 min) without a touch or key press on any of its screens, it calls `quit()`. Touches are seen by wrapping each activity's `Window.Callback` (`ActivityWatcher`, `Window.Callback by base`) from `ActivityLifecycleCallbacks.onActivityCreated`; a screen coming back to the foreground also counts. `peekInstance()` never creates `PlaybackManager` (that would start and bind `MusicService`, which the popup player must never do). This replaces the old 5-minute `pauseTimeoutJob` in `MusicService.pause()`, which only stopped the service and left the app open.
+- **OEM limits.** A force-stop on swipe (some skins, e.g. MIUI / HyperOS without "No restrictions" battery mode and autostart) runs no code at all, so it cannot be fixed from inside the app.
 
 ## Widget styling
 

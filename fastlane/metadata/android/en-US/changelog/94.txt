@@ -1,0 +1,3 @@
+- Fix: memory — the cover used for the notification and lock screen is now loaded at a bounded size (it was decoded at full resolution and copied again on every pause, resume, skip and favorite, which could take tens of MB for large covers)
+- Fix: memory — large covers found as embedded art or as a cover.jpg next to the song are decoded at a size that fits the screen instead of full resolution, so scrolling long lists no longer spikes the heap
+- Fix: memory — the visualizer and loudness effects are released when they fail to start (the half-created audio effect was left behind), and stopping the visualizer no longer throws on an already-released instance

@@ -2,6 +2,7 @@ package com.mwmods.wardio.tools
 
 import android.content.ContentUris
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -47,11 +48,11 @@ class AudioThumbnailFetcher(
         val filePath = getFilePathFromUri()
         if (filePath != null) {
             findExactNameCoverFile(filePath)?.let { coverFile ->
-                val bitmap = runCatching { BitmapFactory.decodeFile(coverFile.absolutePath) }.getOrNull()
+                val bitmap = runCatching { decodeSampled(coverFile.absolutePath) }.getOrNull()
                 if (bitmap != null) {
                     return DrawableResult(
                         drawable = bitmap.toDrawable(context.resources),
-                        isSampled = false,
+                        isSampled = true,
                         dataSource = DataSource.DISK
                     )
                 }
@@ -71,11 +72,11 @@ class AudioThumbnailFetcher(
                 val audioFile = org.jaudiotagger.audio.AudioFileIO.read(File(filePath))
                 audioFile.tag?.firstArtwork?.binaryData
             }.getOrNull()?.let { artworkBytes ->
-                val bitmap = runCatching { BitmapFactory.decodeByteArray(artworkBytes, 0, artworkBytes.size) }.getOrNull()
+                val bitmap = runCatching { decodeSampled(artworkBytes) }.getOrNull()
                 if (bitmap != null) {
                     return DrawableResult(
                         drawable = bitmap.toDrawable(context.resources),
-                        isSampled = false,
+                        isSampled = true,
                         dataSource = DataSource.DISK
                     )
                 }
@@ -86,11 +87,11 @@ class AudioThumbnailFetcher(
         try {
             retriever.setDataSource(context, uri)
             retriever.embeddedPicture?.let { picture ->
-                val bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.size)
+                val bitmap = decodeSampled(picture)
                 if (bitmap != null) {
                     return DrawableResult(
                         drawable = bitmap.toDrawable(context.resources),
-                        isSampled = false,
+                        isSampled = true,
                         dataSource = DataSource.DISK
                     )
                 }
@@ -105,11 +106,11 @@ class AudioThumbnailFetcher(
         //     folder-level cover image (cover.jpg, folder.jpg, etc.) shared by the folder.
         if (filePath != null) {
             findGenericFolderCoverFile(filePath)?.let { coverFile ->
-                val bitmap = runCatching { BitmapFactory.decodeFile(coverFile.absolutePath) }.getOrNull()
+                val bitmap = runCatching { decodeSampled(coverFile.absolutePath) }.getOrNull()
                 if (bitmap != null) {
                     return DrawableResult(
                         drawable = bitmap.toDrawable(context.resources),
-                        isSampled = false,
+                        isSampled = true,
                         dataSource = DataSource.DISK
                     )
                 }
@@ -151,6 +152,43 @@ class AudioThumbnailFetcher(
                 } else null
             }
         }.getOrNull()
+    }
+
+    // Cover art decoded by the fallbacks below (embedded picture, "Song.jpg", cover.jpg...) used to be
+    // decoded at full resolution and handed to Coil as is. A 3000x3000 cover is 36 MB as ARGB_8888,
+    // so a few of them filled Coil's memory cache and spiked the heap while scrolling a list.
+    // The decode now keeps the longest side at or above the requested size (capped), by sampling.
+    private fun targetSide(): Int {
+        val w = options.size.width.pxOrElse { MAX_COVER_SIDE }
+        val h = options.size.height.pxOrElse { MAX_COVER_SIDE }
+        return maxOf(w, h).coerceIn(MIN_COVER_SIDE, MAX_COVER_SIDE)
+    }
+
+    /** Largest power-of-two sample size that still leaves the longest side >= [target]. */
+    private fun sampleSizeFor(width: Int, height: Int, target: Int): Int {
+        var sample = 1
+        while (maxOf(width, height) / (sample * 2) >= target) sample *= 2
+        return sample
+    }
+
+    private fun decodeSampled(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetSide())
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
+    private fun decodeSampled(path: String): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetSide())
+        }
+        return BitmapFactory.decodeFile(path, opts)
     }
 
     /** Resolves the on-disk file path for this song's content URI via MediaStore, if available. */
@@ -219,6 +257,12 @@ class AudioThumbnailFetcher(
         }
 
         return null
+    }
+
+    private companion object {
+        /** Covers are never kept larger than this (longest side, px) by the fallback decoders. */
+        const val MAX_COVER_SIDE = 1536
+        const val MIN_COVER_SIDE = 64
     }
 
     class Factory(private val context: Context) : Fetcher.Factory<Uri> {

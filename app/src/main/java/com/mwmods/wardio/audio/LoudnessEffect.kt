@@ -9,19 +9,23 @@ class LoudnessEffect {
 
     fun setup(sessionId: Int, isSecondary: Boolean, enabled: Boolean, gain: Int) {
         release(isSecondary)
+        // Kept in a local until fully configured: when `enabled` / setTargetGain threw inside the old
+        // `LoudnessEnhancer(...).apply { }`, the new native effect was never stored and never released.
+        var created: LoudnessEnhancer? = null
         try {
-            val e = LoudnessEnhancer(sessionId).apply {
-                this.enabled = enabled
-                setTargetGain(gain)
-            }
+            val e = LoudnessEnhancer(sessionId)
+            created = e
+            e.enabled = enabled
+            e.setTargetGain(gain)
             targetGain = gain
             if (isSecondary) {
                 secondaryEnhancer = e
             } else {
                 enhancer = e
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (ex: Exception) {
+            ex.printStackTrace()
+            try { created?.release() } catch (_: Exception) {}
         }
     }
 
