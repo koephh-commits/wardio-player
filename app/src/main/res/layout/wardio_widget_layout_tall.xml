@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Narrow widget that is still two rows or more tall (2x2, 3x2, 2x3): chosen by
      WidgetStyle.sizeOf when the widget is narrower than the full layout needs. Cover on top,
-     title / artist and the buttons below. Same view ids as wardio_widget_layout, minus the output
-     badge. WidgetStyle.apply hides the artist and the previous button when space runs out (see
-     WidgetSize). -->
+     title / artist and the buttons below. Same view ids as wardio_widget_layout; the output badge
+     is an icon in the top corner. WidgetStyle.apply hides the artist and the previous button when
+     space runs out (see WidgetSize). -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -144,6 +144,41 @@
                 android:contentDescription="@string/notification_next" />
         </LinearLayout>
 
+    </LinearLayout>
+
+    <!-- Output badge, top corner (same side as in the full layout). Icon only: the name stays
+         hidden here so the badge does not cover the picture. -->
+    <LinearLayout
+        android:id="@+id/widget_output_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_alignParentEnd="true"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="8dp"
+        android:background="@drawable/widget_pill_background"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="5dp">
+
+        <ImageView
+            android:id="@+id/widget_output_icon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:src="@drawable/ic_speaker"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:id="@+id/widget_output_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:maxLines="1"
+            android:text="@string/output_speaker"
+            android:textColor="@android:color/white"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
 </RelativeLayout>

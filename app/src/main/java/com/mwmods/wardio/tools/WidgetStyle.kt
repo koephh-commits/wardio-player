@@ -51,9 +51,12 @@ enum class WidgetMode(@LayoutRes val layoutRes: Int) {
  * say; that falls back to the full layout, like before.
  *
  * It decides the layout ([mode]) and which parts of it fit ([showCover], [showTitle], [showArtist],
- * [showPrev]).
+ * [showPrev], [showOutput], [showOutputName]).
+ *
+ * [portraitHeightDp] is OPTION_APPWIDGET_MAX_HEIGHT: the height the widget really has on a portrait
+ * home screen. Only the output badge of the one-row layout uses it.
  */
-class WidgetSize(val widthDp: Int, val heightDp: Int) {
+class WidgetSize(val widthDp: Int, val heightDp: Int, private val portraitHeightDp: Int = heightDp) {
     val mode: WidgetMode = when {
         heightDp in 1..ROW_MAX_HEIGHT_DP -> WidgetMode.ROW
         widthDp in 1 until FULL_MIN_WIDTH_DP -> WidgetMode.TALL
@@ -73,6 +76,15 @@ class WidgetSize(val widthDp: Int, val heightDp: Int) {
         WidgetMode.TALL -> h >= TALL_ARTIST_MIN_HEIGHT_DP
     }
     val showPrev: Boolean get() = w >= PREV_MIN_WIDTH_DP
+    /** The output badge. In the one-row layout it sits above the buttons, so it needs height for both. */
+    val showOutput: Boolean get() =
+        mode != WidgetMode.ROW || portraitHeightDp <= 0 || portraitHeightDp >= ROW_OUTPUT_MIN_HEIGHT_DP
+    /** Device name next to the icon. The tall layout's corner badge is icon only, to keep off the cover. */
+    val showOutputName: Boolean get() = when (mode) {
+        WidgetMode.FULL -> true
+        WidgetMode.ROW -> w >= ROW_OUTPUT_NAME_MIN_WIDTH_DP
+        WidgetMode.TALL -> false
+    }
 
     // Size used for the aspect ratio of the cover-image background (the widget's default 4x2 when unknown).
     val bgWidthDp: Int get() = if (widthDp > 0) widthDp else 250
@@ -85,6 +97,8 @@ class WidgetSize(val widthDp: Int, val heightDp: Int) {
         const val ROW_TEXT_MIN_WIDTH_DP = 265  // ... plus ~60dp of text
         const val TALL_ARTIST_MIN_HEIGHT_DP = 150
         const val PREV_MIN_WIDTH_DP = 150      // below this only play / next fit (2 columns on a tight grid)
+        const val ROW_OUTPUT_MIN_HEIGHT_DP = 62     // badge (~18dp) + play button (40dp)
+        const val ROW_OUTPUT_NAME_MIN_WIDTH_DP = 140 // below this the badge shows its icon only
     }
 }
 
@@ -473,10 +487,15 @@ object WidgetStyle {
     private const val BG_OUT_W = 480
 
     /** Size of the widget [options] belong to (the Bundle from AppWidgetManager.getAppWidgetOptions). */
-    fun sizeOf(options: Bundle?): WidgetSize = WidgetSize(
-        options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0,
-        options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ?: 0
-    )
+    fun sizeOf(options: Bundle?): WidgetSize {
+        val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ?: 0
+        val maxHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
+        return WidgetSize(
+            options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0,
+            minHeight,
+            maxOf(minHeight, maxHeight)
+        )
+    }
 
     @Synchronized
     fun blurredBackground(source: Bitmap, blurLevel: Int, size: WidgetSize): Bitmap {
@@ -595,12 +614,8 @@ object WidgetStyle {
             views.setInt(id, "setColorFilter", primary)
         }
 
-        // The output badge only exists in the full layout; the smaller ones have no room for it.
-        if (size.mode == WidgetMode.FULL) {
-            views.setTextColor(R.id.widget_output_text, primary)
-            views.setInt(R.id.widget_output_icon, "setColorFilter", primary)
-            views.setViewVisibility(R.id.widget_output_pill, if (s.widgetShowOutputBadge) View.VISIBLE else View.GONE)
-        }
+        views.setTextColor(R.id.widget_output_text, primary)
+        views.setInt(R.id.widget_output_icon, "setColorFilter", primary)
 
         // What fits at this size. Set on EVERY update (both ways), because the launcher re-applies
         // these RemoteViews onto the hierarchy it already has: a part hidden at one size must be
@@ -608,6 +623,11 @@ object WidgetStyle {
         views.setViewVisibility(R.id.widget_title, if (size.showTitle) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_artist, if (size.showArtist) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_prev, if (size.showPrev) View.VISIBLE else View.GONE)
+        views.setViewVisibility(
+            R.id.widget_output_pill,
+            if (s.widgetShowOutputBadge && size.showOutput) View.VISIBLE else View.GONE
+        )
+        views.setViewVisibility(R.id.widget_output_text, if (size.showOutputName) View.VISIBLE else View.GONE)
         val coverShown = s.widgetShowCover && size.showCover
         if (size.mode == WidgetMode.ROW) {
             // Without text this view is only a spacer that keeps the buttons at the end of the row next

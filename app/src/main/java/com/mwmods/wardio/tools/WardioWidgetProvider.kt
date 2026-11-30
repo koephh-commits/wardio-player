@@ -111,16 +111,14 @@ class WardioWidgetProvider : AppWidgetProvider() {
 
                 views.setImageViewResource(R.id.widget_play_pause,
                     if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
-
-                // The output badge exists only in the full layout.
-                if (size.mode == WidgetMode.FULL) {
-                    views.setImageViewResource(R.id.widget_output_icon, getOutputIconRes(context))
-                    views.setTextViewText(R.id.widget_output_text, getOutputName(context))
-                }
             } else {
                 views.setTextViewText(R.id.widget_title, context.getString(R.string.no_song_playing))
                 views.setTextViewText(R.id.widget_artist, "")
             }
+
+            // Output badge: every layout has it, and it is right with or without a song.
+            views.setImageViewResource(R.id.widget_output_icon, getOutputIconRes(context))
+            views.setTextViewText(R.id.widget_output_text, getOutputName(context))
 
             views.setOnClickPendingIntent(R.id.widget_play_pause, getServicePendingIntent(context,
                 if (isPlaying) MusicService.ACTION_PAUSE else MusicService.ACTION_PLAY))

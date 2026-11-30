@@ -2081,17 +2081,15 @@ class MusicService : MediaBrowserServiceCompat() {
                     views.setImageViewResource(R.id.widget_play_pause,
                         if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
 
-                    // Audio Output (the badge exists only in the full layout)
-                    if (size.mode == WidgetMode.FULL) {
-                        views.setImageViewResource(R.id.widget_output_icon, getOutputIconRes())
-                        views.setTextViewText(R.id.widget_output_text, getOutputName())
-                    }
-
                     // The cover (or placeholder) bitmap is built and sent by WidgetStyle.apply below.
                 } else {
                     views.setTextViewText(R.id.widget_title, getString(R.string.no_song_playing))
                     views.setTextViewText(R.id.widget_artist, "")
                 }
+
+                // Audio output badge: every layout has it, and it is right with or without a song.
+                views.setImageViewResource(R.id.widget_output_icon, getOutputIconRes())
+                views.setTextViewText(R.id.widget_output_text, getOutputName())
 
                 // Button Intents
                 views.setOnClickPendingIntent(R.id.widget_play_pause, getWidgetServicePendingIntent(if (isPlaying) ACTION_PAUSE else ACTION_PLAY))

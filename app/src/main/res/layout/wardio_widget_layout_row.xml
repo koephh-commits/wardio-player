@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One-row widget (4x1, 3x1, 2x1): chosen by WidgetStyle.sizeOf when the widget is shorter than
      one and a half rows. Same view ids as wardio_widget_layout (the shared update code sets them
-     by id), minus the output badge, which has no room here. WidgetStyle.apply hides the title /
-     artist, the cover and the previous button as the widget gets narrower (see WidgetSize). -->
+     by id); the output badge sits above the buttons. WidgetStyle.apply hides the title / artist,
+     the cover, the previous button and the badge (or only its name) as the widget gets smaller
+     (see WidgetSize). -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -42,9 +43,10 @@
         android:orientation="horizontal"
         android:gravity="center"
         android:paddingStart="10dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp">
+        android:paddingEnd="12dp">
+
+        <!-- The 8dp above and below are margins of the two cover views, not padding of this row:
+             the badge + buttons column needs the widget's whole height. -->
 
         <!-- Cover (default rounded shape). The bitmap WidgetStyle sends is an already rounded
              SQUARE, and adjustViewBounds makes this view exactly as wide as it is tall, so the
@@ -53,6 +55,8 @@
             android:id="@+id/cover_container"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
             android:layout_marginEnd="10dp">
 
             <ImageView
@@ -70,6 +74,8 @@
             android:id="@+id/widget_cover_shaped"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
             android:layout_marginEnd="10dp"
             android:adjustViewBounds="true"
             android:scaleType="fitCenter"
@@ -112,50 +118,92 @@
                 android:gravity="start" />
         </LinearLayout>
 
-        <!-- layoutDirection="ltr": Previous / Next keep their sides under RTL locales (see
-             the note in wardio_widget_layout.xml). -->
+        <!-- Output badge above the buttons. -->
         <LinearLayout
-            android:id="@+id/widget_controls_row"
+            android:id="@+id/widget_controls_column"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layoutDirection="ltr"
-            android:gravity="center"
-            android:orientation="horizontal">
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-            <ImageButton
-                android:id="@+id/widget_prev"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:padding="4dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_prev"
-                android:tint="@android:color/white"
-                android:contentDescription="@string/notification_previous" />
+            <LinearLayout
+                android:id="@+id/widget_output_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_pill_background"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp">
 
-            <ImageButton
-                android:id="@+id/widget_play_pause"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="4dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:padding="4dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_play"
-                android:tint="@android:color/white"
-                android:contentDescription="@string/cd_play_pause" />
+                <ImageView
+                    android:id="@+id/widget_output_icon"
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:src="@drawable/ic_speaker"
+                    android:importantForAccessibility="no" />
 
-            <ImageButton
-                android:id="@+id/widget_next"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:padding="4dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_next"
-                android:tint="@android:color/white"
-                android:contentDescription="@string/notification_next" />
+                <TextView
+                    android:id="@+id/widget_output_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:maxWidth="88dp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="@string/output_speaker"
+                    android:textColor="@android:color/white"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- layoutDirection="ltr": Previous / Next keep their sides under RTL locales (see
+                 the note in wardio_widget_layout.xml). -->
+            <LinearLayout
+                android:id="@+id/widget_controls_row"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layoutDirection="ltr"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/widget_prev"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_prev"
+                    android:tint="@android:color/white"
+                    android:contentDescription="@string/notification_previous" />
+
+                <ImageButton
+                    android:id="@+id/widget_play_pause"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_play"
+                    android:tint="@android:color/white"
+                    android:contentDescription="@string/cd_play_pause" />
+
+                <ImageButton
+                    android:id="@+id/widget_next"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_next"
+                    android:tint="@android:color/white"
+                    android:contentDescription="@string/notification_next" />
+            </LinearLayout>
         </LinearLayout>
 
     </LinearLayout>

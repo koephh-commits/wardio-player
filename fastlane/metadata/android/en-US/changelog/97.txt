@@ -1,0 +1,1 @@
+- Fix: the home-screen widget now shows the audio output badge (speaker, headphones or Bluetooth) in its small sizes too. In one row it sits above the buttons; in the narrow two-row size it is an icon in the top corner. The "Show output badge" setting applies to every size
