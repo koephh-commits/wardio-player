@@ -1,0 +1,4 @@
+- New: the home-screen widget can now be made much smaller. It resizes down to one row (4x1, 3x1) and to 2 columns (2x1, 2x2); before, it could not go below about 3 columns
+- New: the small widget sizes have their own layouts: one row shows the cover, the title / artist and the buttons side by side, and a narrow tall widget shows the cover on top with the buttons below. Parts that no longer fit (text, cover, previous button) are hidden instead of being cut off
+- Improve: the widget's cover and blurred background are now drawn for the size of each placed widget, so two widgets of different sizes no longer share one size
+- Improve: Android's automatic backup (Google Drive) is now really turned off, as the privacy policy states; before, the app's data was included in it. To move your playlists to another phone use Settings > Export Playlists / Import Playlists

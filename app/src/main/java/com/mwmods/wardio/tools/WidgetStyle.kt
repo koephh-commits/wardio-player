@@ -1,5 +1,6 @@
 package com.mwmods.wardio.tools
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -11,8 +12,10 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.LayoutRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -29,6 +32,61 @@ import com.mwmods.wardio.ui.theme.ThemeColorState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Which of the three widget layouts fits the size the user gave the widget. */
+enum class WidgetMode(@LayoutRes val layoutRes: Int) {
+    /** 4x2 and bigger: cover on one side, title / artist / buttons on the other (the original layout). */
+    FULL(R.layout.wardio_widget_layout),
+
+    /** Narrow but two rows or more tall (2x2, 3x2): cover on top, text and buttons below. */
+    TALL(R.layout.wardio_widget_layout_tall),
+
+    /** One row tall (4x1, 3x1, 2x1): cover, text and buttons in a single row. */
+    ROW(R.layout.wardio_widget_layout_row)
+}
+
+/**
+ * Size of a placed widget in dp, as the launcher reports it (OPTION_APPWIDGET_MIN_WIDTH / _MIN_HEIGHT,
+ * the smaller of the portrait / landscape sizes, so nothing is ever clipped). 0 = the launcher did not
+ * say; that falls back to the full layout, like before.
+ *
+ * It decides the layout ([mode]) and which parts of it fit ([showCover], [showTitle], [showArtist],
+ * [showPrev]).
+ */
+class WidgetSize(val widthDp: Int, val heightDp: Int) {
+    val mode: WidgetMode = when {
+        heightDp in 1..ROW_MAX_HEIGHT_DP -> WidgetMode.ROW
+        widthDp in 1 until FULL_MIN_WIDTH_DP -> WidgetMode.TALL
+        else -> WidgetMode.FULL
+    }
+
+    // Unknown (0) counts as "plenty of room", so the full layout shows everything as it used to.
+    private val w get() = if (widthDp > 0) widthDp else Int.MAX_VALUE
+    private val h get() = if (heightDp > 0) heightDp else Int.MAX_VALUE
+
+    /** The one-row layout drops the cover when it would leave no room for the buttons. */
+    val showCover: Boolean get() = mode != WidgetMode.ROW || w >= ROW_COVER_MIN_WIDTH_DP
+    val showTitle: Boolean get() = mode != WidgetMode.ROW || w >= ROW_TEXT_MIN_WIDTH_DP
+    val showArtist: Boolean get() = when (mode) {
+        WidgetMode.FULL -> true
+        WidgetMode.ROW -> w >= ROW_TEXT_MIN_WIDTH_DP
+        WidgetMode.TALL -> h >= TALL_ARTIST_MIN_HEIGHT_DP
+    }
+    val showPrev: Boolean get() = w >= PREV_MIN_WIDTH_DP
+
+    // Size used for the aspect ratio of the cover-image background (the widget's default 4x2 when unknown).
+    val bgWidthDp: Int get() = if (widthDp > 0) widthDp else 250
+    val bgHeightDp: Int get() = if (heightDp > 0) heightDp else 110
+
+    private companion object {
+        const val ROW_MAX_HEIGHT_DP = 125      // up to here: one row (title + artist + buttons no longer fit stacked)
+        const val FULL_MIN_WIDTH_DP = 250      // the full layout needs a cover (136dp) plus the 3 buttons
+        const val ROW_COVER_MIN_WIDTH_DP = 205 // cover (~54dp) + 3 buttons (~116dp) + padding
+        const val ROW_TEXT_MIN_WIDTH_DP = 265  // ... plus ~60dp of text
+        const val TALL_ARTIST_MIN_HEIGHT_DP = 150
+        const val PREV_MIN_WIDTH_DP = 150      // below this only play / next fit (2 columns on a tight grid)
+    }
+}
 
 /**
  * Applies the user's widget customization (Customization -> Widget) to the home-screen
@@ -285,18 +343,26 @@ object WidgetStyle {
         )
     }
 
-    // Geometry of the default-shape cover. Must match cover_container in wardio_widget_layout.xml:
-    // 136dp wide, as tall as the widget minus the 10dp padding above and below; corners 20dp.
+    // Geometry of the default-shape cover in the full layout. Must match cover_container in
+    // wardio_widget_layout.xml: 136dp wide, as tall as the widget minus the 10dp padding above and
+    // below; corners 20dp. The one-row and tall layouts (ROW / TALL) use a rounded SQUARE instead:
+    // their cover view is as wide as it is tall (ROW) or fits inside the free area (TALL), so the
+    // bitmap does not depend on the widget's exact size.
     private const val COVER_WIDTH_DP = 136f
     private const val WIDGET_PADDING_DP = 10f
     private const val COVER_CORNER_DP = 20f
     private const val DEFAULT_COVER_OUT_W = 400
     private const val DEFAULT_COVER_SOURCE_MAX = 320
+    private const val COMPACT_COVER_PX = 256
+    private const val COMPACT_COVER_CORNER_RATIO = 0.22f
 
     private class CoverGeometry(val w: Int, val h: Int, val radius: Float)
 
-    private fun coverGeometry(): CoverGeometry {
-        val containerHDp = (widgetHeightDp - 2 * WIDGET_PADDING_DP).coerceAtLeast(40f)
+    private fun coverGeometry(size: WidgetSize): CoverGeometry {
+        if (size.mode != WidgetMode.FULL) {
+            return CoverGeometry(COMPACT_COVER_PX, COMPACT_COVER_PX, COMPACT_COVER_PX * COMPACT_COVER_CORNER_RATIO)
+        }
+        val containerHDp = (size.bgHeightDp - 2 * WIDGET_PADDING_DP).coerceAtLeast(40f)
         val outH = (DEFAULT_COVER_OUT_W * containerHDp / COVER_WIDTH_DP).toInt().coerceIn(120, 800)
         return CoverGeometry(DEFAULT_COVER_OUT_W, outH, COVER_CORNER_DP * DEFAULT_COVER_OUT_W / COVER_WIDTH_DP)
     }
@@ -326,11 +392,11 @@ object WidgetStyle {
     private var defaultPlaceholderKey: String? = null
     private var defaultPlaceholderBitmap: Bitmap? = null
 
-    /** The current cover cropped to the widget's cover area with rounded corners; cached per song + widget height. */
+    /** The current cover cropped to the widget's cover area with rounded corners; cached per song + cover geometry. */
     @Synchronized
-    private fun defaultCover(art: Bitmap): Bitmap {
-        val g = coverGeometry()
-        val key = "$cachedSongId:${System.identityHashCode(art)}:${g.h}"
+    private fun defaultCover(art: Bitmap, size: WidgetSize): Bitmap {
+        val g = coverGeometry(size)
+        val key = "$cachedSongId:${System.identityHashCode(art)}:${g.w}x${g.h}"
         val cached = defaultCoverBitmap
         if (key == defaultCoverKey && cached != null && !cached.isRecycled) return cached
         return roundedCrop(art, g.w, g.h, g.radius).also {
@@ -341,10 +407,10 @@ object WidgetStyle {
 
     /** Placeholder (song without a cover) cropped and rounded the same way as [defaultCover]. */
     @Synchronized
-    private fun defaultPlaceholder(context: Context): Bitmap {
-        val g = coverGeometry()
+    private fun defaultPlaceholder(context: Context, size: WidgetSize): Bitmap {
+        val g = coverGeometry(size)
         val night = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        val key = "$night:${g.h}"
+        val key = "$night:${g.w}x${g.h}"
         val cached = defaultPlaceholderBitmap
         if (key == defaultPlaceholderKey && cached != null && !cached.isRecycled) return cached
         val base = Bitmap.createBitmap(PLACEHOLDER_SIZE, PLACEHOLDER_SIZE, Bitmap.Config.ARGB_8888)
@@ -369,8 +435,15 @@ object WidgetStyle {
      * separate, exactly square view fed with a pre-masked bitmap, so the shape does not depend on
      * the launcher honoring clipToOutline and stays undistorted at any widget height.
      */
-    private fun applyCover(context: Context, views: RemoteViews, s: SettingsManager, hasCover: Boolean) {
-        val show = s.widgetShowCover
+    private fun applyCover(
+        context: Context,
+        views: RemoteViews,
+        s: SettingsManager,
+        hasCover: Boolean,
+        size: WidgetSize
+    ) {
+        // The one-row layout drops the cover when the widget is too narrow for it (see WidgetSize).
+        val show = s.widgetShowCover && size.showCover
         val shape = s.widgetCoverShape
         val shaped = shape != COVER_SHAPE_DEFAULT
         views.setViewVisibility(R.id.cover_container, if (show && !shaped) View.VISIBLE else View.GONE)
@@ -383,7 +456,7 @@ object WidgetStyle {
             // Rounded corners are drawn into the bitmap itself (see defaultCover), not left to the
             // launcher's clipToOutline, which ColorOS / MIUI launchers ignore.
             val art = cachedArt
-            val bitmap = if (hasCover && art != null) defaultCover(art) else defaultPlaceholder(context)
+            val bitmap = if (hasCover && art != null) defaultCover(art, size) else defaultPlaceholder(context, size)
             views.setImageViewBitmap(R.id.widget_cover, bitmap)
         }
     }
@@ -393,23 +466,22 @@ object WidgetStyle {
      * used in RemoteViews, so this uses [SoftBlur] (box blur on a tiny bitmap, cheap), cached
      * per cover + blur level because the service refreshes the widget every second.
      */
-    // Size (dp) of the placed widget, published by the provider. The cover background is drawn
-    // at this aspect ratio with its corners already rounded, so it no longer depends on the
-    // launcher honoring clipToOutline (many launchers, e.g. MIUI/HyperOS, ignore it).
-    @Volatile private var widgetWidthDp = 250
-    @Volatile private var widgetHeightDp = 110
+    // The cover background is drawn at the placed widget's aspect ratio (see [WidgetSize]) with its
+    // corners already rounded, so it no longer depends on the launcher honoring clipToOutline (many
+    // launchers, e.g. MIUI/HyperOS, ignore it).
     private const val CORNER_DP = 28f
     private const val BG_OUT_W = 480
 
-    fun updateWidgetSize(widthDp: Int, heightDp: Int) {
-        if (widthDp > 0) widgetWidthDp = widthDp
-        if (heightDp > 0) widgetHeightDp = heightDp
-    }
+    /** Size of the widget [options] belong to (the Bundle from AppWidgetManager.getAppWidgetOptions). */
+    fun sizeOf(options: Bundle?): WidgetSize = WidgetSize(
+        options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0,
+        options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ?: 0
+    )
 
     @Synchronized
-    fun blurredBackground(source: Bitmap, blurLevel: Int): Bitmap {
-        val wDp = widgetWidthDp
-        val hDp = widgetHeightDp
+    fun blurredBackground(source: Bitmap, blurLevel: Int, size: WidgetSize): Bitmap {
+        val wDp = size.bgWidthDp
+        val hDp = size.bgHeightDp
         val key = "$cachedSongId:${System.identityHashCode(source)}:$blurLevel:$wDp:$hDp"
         val cached = blurBitmap
         if (key == blurKey && cached != null && !cached.isRecycled) return cached
@@ -480,7 +552,18 @@ object WidgetStyle {
     fun needsDarkContent(style: Int, seed: Int?): Boolean =
         style == BG_CUSTOM && seed != null && ColorUtils.calculateLuminance(seed) > 0.55
 
-    fun apply(context: Context, views: RemoteViews, coverColor: Int?, backgroundArt: Bitmap? = null) {
+    /**
+     * [views] must have been built from [WidgetSize.mode]'s layout (`RemoteViews(packageName,
+     * size.mode.layoutRes)`); this also sets what that layout shows at [size] (title / artist,
+     * previous button, cover), so the caller only sets the song's texts, icons and click intents.
+     */
+    fun apply(
+        context: Context,
+        views: RemoteViews,
+        size: WidgetSize,
+        coverColor: Int?,
+        backgroundArt: Bitmap? = null
+    ) {
         val s = SettingsManager.getInstance(context)
         val style = s.widgetBackgroundStyle
         val opacity = s.widgetOpacity
@@ -494,7 +577,7 @@ object WidgetStyle {
         // blurred cover image) keeps showing at its old alpha - which is exactly what made the
         // opacity slider look dead and the corners look sharp after leaving the cover-image style.
         if (style == BG_COVER_IMAGE && backgroundArt != null) {
-            applyCoverImageBackground(views, backgroundArt, s, opacity, coverColor)
+            applyCoverImageBackground(views, backgroundArt, s, opacity, coverColor, size)
         } else if (seed == null && opacity >= 100) {
             applyDefaultBackground(views)
         } else {
@@ -508,13 +591,34 @@ object WidgetStyle {
         val secondary = if (dark) DARK_TEXT_SECONDARY else LIGHT_TEXT_SECONDARY
         views.setTextColor(R.id.widget_title, primary)
         views.setTextColor(R.id.widget_artist, secondary)
-        views.setTextColor(R.id.widget_output_text, primary)
-        for (id in intArrayOf(R.id.widget_prev, R.id.widget_play_pause, R.id.widget_next, R.id.widget_output_icon)) {
+        for (id in intArrayOf(R.id.widget_prev, R.id.widget_play_pause, R.id.widget_next)) {
             views.setInt(id, "setColorFilter", primary)
         }
 
-        applyCover(context, views, s, backgroundArt != null)
-        views.setViewVisibility(R.id.widget_output_pill, if (s.widgetShowOutputBadge) View.VISIBLE else View.GONE)
+        // The output badge only exists in the full layout; the smaller ones have no room for it.
+        if (size.mode == WidgetMode.FULL) {
+            views.setTextColor(R.id.widget_output_text, primary)
+            views.setInt(R.id.widget_output_icon, "setColorFilter", primary)
+            views.setViewVisibility(R.id.widget_output_pill, if (s.widgetShowOutputBadge) View.VISIBLE else View.GONE)
+        }
+
+        // What fits at this size. Set on EVERY update (both ways), because the launcher re-applies
+        // these RemoteViews onto the hierarchy it already has: a part hidden at one size must be
+        // shown again when the widget is enlarged within the same layout.
+        views.setViewVisibility(R.id.widget_title, if (size.showTitle) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_artist, if (size.showArtist) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_prev, if (size.showPrev) View.VISIBLE else View.GONE)
+        val coverShown = s.widgetShowCover && size.showCover
+        if (size.mode == WidgetMode.ROW) {
+            // Without text this view is only a spacer that keeps the buttons at the end of the row next
+            // to the cover; with neither cover nor text it goes away so the buttons are centered.
+            views.setViewVisibility(
+                R.id.widget_text_container,
+                if (size.showTitle || coverShown) View.VISIBLE else View.GONE
+            )
+        }
+
+        applyCover(context, views, s, backgroundArt != null, size)
     }
 
     /**
@@ -565,14 +669,15 @@ object WidgetStyle {
         art: Bitmap,
         s: SettingsManager,
         opacity: Int,
-        coverColor: Int?
+        coverColor: Int?,
+        size: WidgetSize
     ) {
         // Invisible rounded background: keeps root's clipToOutline rounding the picture's corners.
         views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_clip)
         views.setViewVisibility(R.id.widget_bg_tint, View.GONE)
 
         views.setViewVisibility(R.id.widget_bg_cover, View.VISIBLE)
-        views.setImageViewBitmap(R.id.widget_bg_cover, blurredBackground(art, s.widgetCoverBlur))
+        views.setImageViewBitmap(R.id.widget_bg_cover, blurredBackground(art, s.widgetCoverBlur, size))
         views.setInt(R.id.widget_bg_cover, "setImageAlpha", opacity * 255 / 100)
 
         // Light covers need a little more darkening to keep the white text readable.

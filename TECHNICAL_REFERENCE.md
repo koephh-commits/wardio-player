@@ -1,6 +1,6 @@
 # Wardio — Guide Reference
 
-**Current version:** 3.3.51 (`versionCode` 95), defined in `app/build.gradle.kts`.
+**Current version:** 3.3.52 (`versionCode` 96), defined in `app/build.gradle.kts`.
 
 In the latest versions of Wardio, the code of the main class, WardioMainActivity.kt, was split to reduce the amount of code within that class. Several functions were extracted and placed in new classes, creating a better code structure. Below, you can see how the code looks after splitting:
 
@@ -288,6 +288,12 @@ Playback service, data providers, and app-wide managers.
 - **Bass boost / spatial audio** are `AudioProcessor`s in each player slot's chain (order: tail-silence → bass boost → dynamics → reverb → spatial → mono → balance). `MusicService.applyBassBoost()` / `applySpatialAudio()` push the saved on/off + strength to both slots, so both players of a crossfade sound identical. Settings: `bass_boost_strength` / `spatial_audio_strength` (0–100, default 80).
 - **All extracted functions** retain the same parameters and original behavior. No logic changes were made during refactoring.
 
+## Android backup is off
+
+**File:** `AndroidManifest.xml` (`android:allowBackup="false"`)
+
+The privacy policy on the website promises that nothing is backed up to Google Drive or any cloud. `allowBackup` must therefore stay `false`: with `true` and the empty template rules in `res/xml/backup_rules.xml` / `data_extraction_rules.xml`, Android backs up the whole app data (Room database, settings, statistics, `songs_cache.json`, the optional playback log and crash report). Playlists move between phones through `PlaylistBackupManager` (Settings -> Export / Import Playlists). If this is ever changed, the policy (`privacy.html`, both languages) must be changed with it.
+
 ## Widget buttons with the app closed
 
 **Files:** `tools/WardioWidgetProvider.kt`, `tools/MusicService.kt` (`handleColdStart`), `tools/PlaybackManager.kt` (`restoreSessionForService`)
@@ -318,6 +324,8 @@ A second tap while this runs is ignored (`coldStartJob`). With nothing saved to 
 **Files:** `tools/WidgetStyle.kt`, `ui/activities/WidgetCustomizationActivity.kt`, `res/layout/wardio_widget_layout.xml`
 
 `WidgetStyle.apply()` is called by both widget update paths (`WardioWidgetProvider.updateAppWidget` and `MusicService.updateWidget`) right before `updateAppWidget`. Settings: `widgetBackgroundStyle` (0 default, 1 app color, 2 song cover color, 3 custom, 4 blurred cover image), `widgetCoverBlur` (0–100), `widgetCoverDim` (0–80), `widgetCustomColor`, `widgetOpacity` (30–100), `widgetShowCover`, `widgetShowOutputBadge`, `widgetCoverShape` (0 default rounded rectangle, 1 square, 2 circular; same values as the main player's `coverShape`). With defaults nothing is touched. Any other style or an opacity below 100 removes the root background and draws it through the `widget_bg_tint` ImageView (tinted with `setColorFilter`, made translucent with `setImageAlpha`). MusicService publishes the rounded cover and its dominant color to `WidgetStyle` so the provider path (resize, settings change, paused) renders the same cover and colors. A song without a cover falls back to the default look.
+
+Widget sizes: the widget resizes down to 2 columns x 1 row (`wardio_widget_info.xml`: `minResizeWidth` 110dp, `minResizeHeight` 40dp; the default stays 4x2). `WidgetStyle.sizeOf(options)` turns the launcher's `OPTION_APPWIDGET_MIN_WIDTH / MIN_HEIGHT` into a `WidgetSize`, whose `mode` picks one of three layouts that share every view id the update code sets: `FULL` (`wardio_widget_layout`, height > 125dp and width >= 250dp, the original layout with the output badge), `TALL` (`wardio_widget_layout_tall`, narrower than 250dp but taller than 125dp: cover on top, text and buttons below) and `ROW` (`wardio_widget_layout_row`, height <= 125dp: cover, title / artist and buttons in one row). Both update paths build `RemoteViews(packageName, size.mode.layoutRes)` and pass `size` to `WidgetStyle.apply`, which also sets what fits at that size (`WidgetSize.showCover / showTitle / showArtist / showPrev`: in the row the text goes below 265dp wide, the cover below 205dp, the previous button below 150dp). The visibilities are written on every update both ways because the launcher re-applies the RemoteViews onto the hierarchy it has when the layout id did not change. The output badge exists only in `FULL`. In `ROW` / `TALL` the default-shape cover is a rounded square bitmap (256px, corners 22%) that the layout shows undistorted (`adjustViewBounds` in the row, `fitCenter` in the tall layout) instead of the 136dp-wide cover of `FULL`. The cover-image background is drawn at each widget's own aspect ratio (`blurredBackground(source, blur, size)`); there is no global widget size any more.
 
 Cover shape: the default shape keeps the layout's own `cover_container` (136dp wide, rounded 20dp). Square and circular use a separate `widget_cover_shaped` ImageView (`wrap_content` width + `adjustViewBounds`, so it is exactly as wide as it is tall at any widget height). `WidgetStyle.makeSquareCover` publishes a centered square copy of the cover (max 320px), `WidgetStyle.applyCover` feeds it as is (square) or masked into a circle with a `BitmapShader` (cached per song + shape), and a song without a cover gets the placeholder drawn and masked the same way. The masking is done on the bitmap, not with `clipToOutline`, because several launchers ignore the outline clip. In shaped mode the provider and the service skip setting the default `widget_cover` bitmap, so only one cover bitmap is sent per update.
 

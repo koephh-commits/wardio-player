@@ -24,9 +24,14 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- allowBackup MUST stay "false": the privacy policy on the website promises that nothing is
+         backed up to Google Drive (or any cloud) and that no data leaves the device on its own.
+         With "true" and the empty rules below, Android would back up the whole app data (database,
+         settings, statistics, library cache). Playlists move between phones through the in-app
+         export / import instead. -->
     <application
         android:name=".WardioApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:localeConfig="@xml/locales_config"

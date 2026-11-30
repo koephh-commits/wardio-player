@@ -19,6 +19,7 @@ Wardio is built with privacy as a core principle:
 - **No Trackers**: Zero analytics SDKs, no telemetry, no crash reporters, no ads — nothing phones home.
 - **100% Offline**: All audio is played from your device's local storage. No streaming, no account required, no cloud dependency.
 - **No Data Collection**: Wardio does not collect, store, or transmit any personal data. Everything stays on your device.
+- **No Cloud Backup**: Android's automatic backup (Google Drive) is turned off (`allowBackup="false"`). Use *Export Playlists* / *Import Playlists* in Settings to move your playlists to another phone.
 - **Open Source**: The entire source code is publicly available for audit. What you see is what you get.
 - **Minimal Permissions**: Only the permissions strictly necessary for local music playback and audio visualization are requested.
 
@@ -111,7 +112,7 @@ height="40">](https://f-droid.org/es/packages/com.mwmods.wardio/)
 
 ## 🏷 Version
 
-Current version: **3.3.51** (`versionCode` 95). See `fastlane/metadata/android/en-US/changelog/` for release notes and `TECHNICAL_REFERENCE.md` for the code structure.
+Current version: **3.3.52** (`versionCode` 96). See `fastlane/metadata/android/en-US/changelog/` for release notes and `TECHNICAL_REFERENCE.md` for the code structure.
 
 ## 🛠 Build Requirements
 

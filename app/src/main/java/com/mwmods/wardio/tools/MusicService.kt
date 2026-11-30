@@ -2069,43 +2069,28 @@ class MusicService : MediaBrowserServiceCompat() {
             val coverArt = if (song != null && WidgetStyle.cachedSongId == song.id) WidgetStyle.cachedArt else null
 
             for (appWidgetId in appWidgetIds) {
-                val views = RemoteViews(packageName, R.layout.wardio_widget_layout)
-
-                val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-                val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                val isCompact = minHeight in 1..125
+                // Which layout this widget uses (full / tall / one row) depends on the size the user
+                // gave it; WidgetStyle.apply below sets what that layout shows at this size.
+                val size = WidgetStyle.sizeOf(appWidgetManager.getAppWidgetOptions(appWidgetId))
+                val views = RemoteViews(packageName, size.mode.layoutRes)
 
                 if (song != null) {
                     views.setTextViewText(R.id.widget_title, song.title)
                     views.setTextViewText(R.id.widget_artist, song.artist)
 
-                    if (isCompact) {
-                        views.setViewVisibility(R.id.widget_title, android.view.View.GONE)
-                        views.setViewVisibility(R.id.widget_artist, android.view.View.GONE)
-                    } else {
-                        views.setViewVisibility(R.id.widget_title, android.view.View.VISIBLE)
-                        views.setViewVisibility(R.id.widget_artist, android.view.View.VISIBLE)
-                    }
-
                     views.setImageViewResource(R.id.widget_play_pause,
                         if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
 
-                    // Audio Output
-                    views.setImageViewResource(R.id.widget_output_icon, getOutputIconRes())
-                    views.setTextViewText(R.id.widget_output_text, getOutputName())
+                    // Audio Output (the badge exists only in the full layout)
+                    if (size.mode == WidgetMode.FULL) {
+                        views.setImageViewResource(R.id.widget_output_icon, getOutputIconRes())
+                        views.setTextViewText(R.id.widget_output_text, getOutputName())
+                    }
 
                     // The cover (or placeholder) bitmap is built and sent by WidgetStyle.apply below.
                 } else {
                     views.setTextViewText(R.id.widget_title, getString(R.string.no_song_playing))
                     views.setTextViewText(R.id.widget_artist, "")
-
-                    if (isCompact) {
-                        views.setViewVisibility(R.id.widget_title, android.view.View.GONE)
-                        views.setViewVisibility(R.id.widget_artist, android.view.View.GONE)
-                    } else {
-                        views.setViewVisibility(R.id.widget_title, android.view.View.VISIBLE)
-                        views.setViewVisibility(R.id.widget_artist, android.view.View.VISIBLE)
-                    }
                 }
 
                 // Button Intents
@@ -2124,6 +2109,7 @@ class MusicService : MediaBrowserServiceCompat() {
                 WidgetStyle.apply(
                     applicationContext,
                     views,
+                    size,
                     if (hasCover) WidgetStyle.cachedCoverColor else null,
                     if (hasCover) WidgetStyle.cachedBackgroundSource else null
                 )
