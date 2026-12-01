@@ -296,6 +296,7 @@
     <string name="compose_desc">Современный набор инструментов Android для создания нативного интерфейса.\nЛицензия: Apache License 2.0</string>
     <string name="jaudiotagger_desc">Библиотека аудио-тегов для редактирования и чтения форматов ID3, Vorbis и FLAC.\nЛицензия: LGPL v2.1</string>
     <string name="quicksand_desc">Quicksand — гротесковый шрифт, разработанный Эндрю Паглинаваном.\nЛицензия: SIL Open Font License, 1.1</string>
+    <string name="based_on_lune">Основано на Lune от MrDemonc.\nЛицензия: GPL-3.0</string>
 
     <string name="permissions">Разрешения</string>
     <string name="permissions_desc">Информация об используемых разрешениях</string>

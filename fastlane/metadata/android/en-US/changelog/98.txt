@@ -1,0 +1,2 @@
+- Improve: the About screen now credits Lune by MrDemonc, the project Wardio is based on (GPL-3.0), in every language
+- Improve: the complete source code of each release is now published as a ZIP next to the APK on the releases page

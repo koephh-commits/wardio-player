@@ -20,21 +20,13 @@ Wardio is built with privacy as a core principle:
 - **100% Offline**: All audio is played from your device's local storage. No streaming, no account required, no cloud dependency.
 - **No Data Collection**: Wardio does not collect, store, or transmit any personal data. Everything stays on your device.
 - **No Cloud Backup**: Android's automatic backup (Google Drive) is turned off (`allowBackup="false"`). Use *Export Playlists* / *Import Playlists* in Settings to move your playlists to another phone.
-- **Open Source**: The entire source code is publicly available for audit. What you see is what you get.
+- **Open Source (GPL-3.0)**: The complete source code of every release is published as a ZIP right next to its APK, so you can audit exactly what you install.
 - **Minimal Permissions**: Only the permissions strictly necessary for local music playback and audio visualization are requested.
 
-## 📱 F-Droid Information
+## 📥 Download & Source Code
 
-Wardio is designed to be fully open-source and compatible with F-Droid's build standards:
-
-- **Pure Gradle Build**: No proprietary pre-compiled binaries.
-- **Standard Metadata**: Compatible with F-Droid build recipes.
-
-**Get app in:**
-
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
-alt="Get it on F-Droid"
-height="40">](https://f-droid.org/es/packages/com.mwmods.wardio/)
+- **APK**: every release is published at [koephh-commits/wardio-player](https://github.com/koephh-commits/wardio-player/releases) as `Wardio-v<version>.apk`.
+- **Source code**: the same release page carries the complete corresponding source as `Wardio-v<version>-source.zip` (GPL-3.0). GitHub's automatic "Source code" archives on that page are not the app's source; use the `-source.zip` file.
 
 ## ✨ Features
 
@@ -112,13 +104,13 @@ height="40">](https://f-droid.org/es/packages/com.mwmods.wardio/)
 
 ## 🏷 Version
 
-Current version: **3.3.53** (`versionCode` 97). See `fastlane/metadata/android/en-US/changelog/` for release notes and `TECHNICAL_REFERENCE.md` for the code structure.
+Current version: **3.3.54** (`versionCode` 98). See `fastlane/metadata/android/en-US/changelog/` for release notes and `TECHNICAL_REFERENCE.md` for the code structure.
 
 ## 🛠 Build Requirements
 
 To build Wardio from source, ensure your environment meets the following requirements:
 
-- **JDK 17+**: Required for the current Gradle build version.
+- **JDK 21+**: The project compiles with Java 21 (`app/build.gradle.kts`).
 - **Android SDK 36**: The project targets and compiles with the latest Android 15 APIs (SDK 36).
 - **Gradle**: Uses the provided Gradle wrapper (9.x).
 
@@ -133,10 +125,11 @@ export KEY_ALIAS=your-alias                   # default: upload
 
 ## 🚀 How to Build
 
-1. **Clone the repository**:
+1. **Get the source**: download `Wardio-v<version>-source.zip` from the [releases page](https://github.com/koephh-commits/wardio-player/releases) and unzip it:
    ```bash
-   git clone <your-repository-url>
-   cd Wardio
+   unzip Wardio-v<version>-source.zip
+   cd Wardio-v<version>-source
+   chmod +x gradlew
    ```
 2. **Setup Environment**:
    Ensure `ANDROID_HOME` is set to your local Android SDK location.
@@ -150,6 +143,11 @@ export KEY_ALIAS=your-alias                   # default: upload
 ## 🤝 Credits
 
 - **MWMods**: Project Creator & Lead Developer.
+- **[Lune](https://github.com/MrDemonc/Lune) by MrDemonc**: Wardio is based on Lune, licensed under GPL-3.0. Wardio is a modified version of it (changes by MWMods, 2026).
+
+## 📜 License
+
+Wardio is free software under the [GNU General Public License v3.0](LICENSE), the same license as Lune. You may download, study, modify and redistribute the code under the terms of that license.
 
 ---
 

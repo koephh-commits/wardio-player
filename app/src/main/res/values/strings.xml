@@ -380,6 +380,7 @@
     <string name="compose_desc">Android’s modern toolkit for building native UI.\nLicense: Apache License 2.0</string>
     <string name="jaudiotagger_desc">Audio Tagging library for editing and reading tagging formats such as ID3, Vorbis, and FLAC.\nLicense: LGPL v2.1</string>
     <string name="quicksand_desc">Quicksand is a sans-serif typeface designed by Andrew Paglinawan.\nLicense: SIL Open Font License, 1.1</string>
+    <string name="based_on_lune">Based on Lune by MrDemonc.\nLicense: GPL-3.0</string>
 
     <string name="permissions">Permissions</string>
     <string name="permissions_desc">Information about used permissions</string>

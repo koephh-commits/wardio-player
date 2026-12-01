@@ -294,6 +294,7 @@
     <string name="compose_desc">Jetpack Compose خفن واسه ساختن ظاهر اپ (UI).\nلایسنس: Apache 2.0</string>
     <string name="jaudiotagger_desc">واسه خوندن و ادیت کردن تگ‌های آهنگ مثل ID3 و FLAC.\nلایسنس: LGPL v2.1</string>
     <string name="quicksand_desc">فونت Quicksand که ظاهر اپ رو خوشگل کرده.\nلایسنس: SIL Open Font</string>
+    <string name="based_on_lune">بر پایه‌ی Lune از MrDemonc.\nلایسنس: GPL-3.0</string>
 
     <string name="permissions">دسترسی‌ها</string>
     <string name="permissions_desc">توضیحاتی درباره دسترسی‌هایی که اپ نیاز داره</string>

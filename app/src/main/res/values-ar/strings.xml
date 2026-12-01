@@ -375,6 +375,7 @@
     <string name="compose_desc">مجموعة أدوات أندرويد الحديثة لبناء واجهات المستخدم الأصلية.\nالترخيص: Apache License 2.0</string>
     <string name="jaudiotagger_desc">مكتبة لوسم الصوتيات وقراءتها وتعديلها بصيغ مثل ID3 وVorbis وFLAC.\nالترخيص: LGPL v2.1</string>
     <string name="quicksand_desc">Quicksand خط بلا زوائد صممه أندرو باغليناوان.\nالترخيص: SIL Open Font License, 1.1</string>
+    <string name="based_on_lune">مبني على Lune للمطوّر MrDemonc.\nالترخيص: GPL-3.0</string>
 
     <string name="permissions">الأذونات</string>
     <string name="permissions_desc">معلومات عن الأذونات المستخدمة</string>

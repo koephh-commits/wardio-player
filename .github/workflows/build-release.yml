@@ -2,6 +2,8 @@
 #
 # التشغيل:
 #   - دفع وسم V* يطابق versionName حرفياً (مثال: V3.3.45) => بناء + نشر Release في المستودع العام.
+#     الـ Release يحمل ملفين: الـ APK وحزمة المصدر الكاملة Wardio-v<الإصدار>-source.zip (GPL-3.0).
+#     المستودع wardio-src يبقى خاصاً، والمصدر يُنشر من نفس مكان الـ APK.
 #   - تشغيل يدوي من تبويب Actions => بناء واختبار فقط، والـ APK يُرفع كـ Artifact (publish=false).
 #
 # الأسرار المطلوبة (Settings > Secrets and variables > Actions في مستودع المصدر):
@@ -40,7 +42,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # المستودع العام الذي يحمل ملفات APK فقط (يطابق رابط التحميل في موقع Wardio)
+  # المستودع العام الذي يحمل ملفات APK وحزم المصدر (يطابق رابط التحميل في موقع Wardio)
   PUB_REPO: koephh-commits/wardio-player
 
 jobs:
@@ -75,6 +77,7 @@ jobs:
           echo "code=$C" >> "$GITHUB_OUTPUT"
           echo "tag=V$V" >> "$GITHUB_OUTPUT"
           echo "apk=Wardio-v${V//./_}.apk" >> "$GITHUB_OUTPUT"
+          echo "src=Wardio-v${V//./_}-source.zip" >> "$GITHUB_OUTPUT"
 
       - name: Tag must match versionName
         if: github.ref_type == 'tag'
@@ -85,6 +88,26 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match versionName (expected $WANT)"
             exit 1
           fi
+
+      - name: Package corresponding source (GPL-3.0)
+        env:
+          SRC: ${{ steps.ver.outputs.src }}
+          VER: ${{ steps.ver.outputs.name }}
+        run: |
+          mkdir -p dist
+          # git archive يضم الملفات المتتبَّعة فقط: لا .git ولا ما يتجاهله .gitignore
+          git archive --format=zip --prefix="Wardio-v${VER//./_}-source/" -o "dist/$SRC" HEAD
+          LIST="$RUNNER_TEMP/source-files.txt"
+          unzip -Z1 "dist/$SRC" > "$LIST"
+          # صمّام أمان: ممنوع أي مفتاح أو سر داخل حزمة المصدر المنشورة
+          BAD='(\.jks|\.keystore|\.p12|\.pfx|\.pem|keystore\.properties|(^|/)\.env|local\.properties)$'
+          if grep -Eiq "$BAD" "$LIST"; then
+            echo "::error::Key or secret-like file found in the source ZIP:"
+            grep -Ei "$BAD" "$LIST"
+            exit 1
+          fi
+          echo "source files: $(grep -vc '/$' "$LIST")"
+          ls -l "dist/$SRC"
 
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -153,6 +176,14 @@ jobs:
           path: dist/${{ steps.ver.outputs.apk }}
           retention-days: 14
 
+      - name: Upload source ZIP as workflow artifact
+        if: ${{ !cancelled() && hashFiles('dist/*-source.zip') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.ver.outputs.src }}
+          path: dist/${{ steps.ver.outputs.src }}
+          retention-days: 14
+
       - name: Publish Release to public repo
         if: github.ref_type == 'tag' || inputs.publish == 'true'
         env:
@@ -161,24 +192,35 @@ jobs:
           VER: ${{ steps.ver.outputs.name }}
           CODE: ${{ steps.ver.outputs.code }}
           APK: ${{ steps.ver.outputs.apk }}
+          SRC: ${{ steps.ver.outputs.src }}
           REPLACE: ${{ inputs.replace }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::error::Secret RELEASE_TOKEN is empty"
             exit 1
           fi
+          if [ ! -f "dist/$SRC" ]; then
+            echo "::error::dist/$SRC not found"
+            exit 1
+          fi
           NOTES="$RUNNER_TEMP/notes.txt"
           CL="fastlane/metadata/android/en-US/changelog/$CODE.txt"
           if [ -f "$CL" ]; then cp "$CL" "$NOTES"; else echo "Wardio v$VER" > "$NOTES"; fi
+          {
+            echo
+            echo "---"
+            echo "Source code (GPL-3.0): $SRC, attached to this release. The automatic Source code archives that GitHub lists below are not the app source."
+            echo "Based on Lune by MrDemonc: https://github.com/MrDemonc/Lune"
+          } >> "$NOTES"
 
           if gh release view "$TAG" -R "$PUB_REPO" > /dev/null 2>&1; then
             if [ "$REPLACE" = "true" ]; then
-              gh release upload "$TAG" "dist/$APK" -R "$PUB_REPO" --clobber
+              gh release upload "$TAG" "dist/$APK" "dist/$SRC" -R "$PUB_REPO" --clobber
             else
               echo "::error::Release $TAG already exists in $PUB_REPO. Bump versionName/versionCode, or run manually with replace=true."
               exit 1
             fi
           else
-            gh release create "$TAG" "dist/$APK" -R "$PUB_REPO" --title "Wardio v$VER" --notes-file "$NOTES"
+            gh release create "$TAG" "dist/$APK" "dist/$SRC" -R "$PUB_REPO" --title "Wardio v$VER" --notes-file "$NOTES"
           fi
           echo "Published: https://github.com/$PUB_REPO/releases/tag/$TAG"

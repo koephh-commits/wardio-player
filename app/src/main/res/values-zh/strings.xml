@@ -292,6 +292,7 @@
     <string name="compose_desc">Android 用于构建原生 UI 的现代工具包。\n许可证：Apache License 2.0</string>
     <string name="jaudiotagger_desc">音频标签库，用于编辑和读取 ID3、Vorbis 和 FLAC 等标签格式。\n许可证：LGPL v2.1</string>
     <string name="quicksand_desc">Quicksand 是一款由 Andrew Paglinawan 设计的无衬线字体。\n许可证：SIL 开放字体许可证 1.1</string>
+    <string name="based_on_lune">基于 MrDemonc 的 Lune。\n许可证：GPL-3.0</string>
 
     <string name="permissions">权限</string>
     <string name="permissions_desc">关于使用权限的信息</string>

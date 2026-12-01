@@ -418,6 +418,26 @@ fun AboutScreen() {
 
                 Spacer(modifier = Modifier.height(24.dp))
 
+                // Based on Lune (GPL-3.0): attribution to the upstream project
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "Lune",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = stringResource(R.string.based_on_lune),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable {
+                        runCatching { uriHandler.openUri("https://github.com/MrDemonc/Lune") }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
                 // Open Source Libraries
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(modifier = Modifier.height(16.dp))

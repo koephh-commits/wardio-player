@@ -288,6 +288,7 @@
     <string name="compose_desc">El moderno kit de herramientas de Android para crear interfaces de usuario nativas.\nLicencia: Apache License 2.0</string>
     <string name="jaudiotagger_desc">Librería de etiquetado de audio para editar y leer formatos de etiquetas como ID3, Vorbis y FLAC.\nLicencia: LGPL v2.1</string>
     <string name="quicksand_desc">Quicksand es un tipo de letra sans-serif diseñado por Andrew Paglinawan.\nLicencia: SIL Open Font License, 1.1</string>
+    <string name="based_on_lune">Basado en Lune de MrDemonc.\nLicencia: GPL-3.0</string>
 
     <string name="permissions">Permisos</string>
     <string name="permissions_desc">Información sobre los permisos utilizados</string>
