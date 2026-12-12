@@ -510,6 +510,16 @@ class MusicService : MediaBrowserServiceCompat() {
      * slot has started playback.
      */
     private fun applyDspSettings(slot: WardioPlayerSlot) {
+        if (PlaybackLog.isActive()) {
+            val pm = PlaybackManager.getInstance(applicationContext)
+            PlaybackLog.log(
+                "effects build=${BuildConfig.VERSION_NAME} eq=${settingsManager.isEqEnabled} " +
+                    "bass=${settingsManager.isBassBoostEnabled} spatial=${settingsManager.isSpatialAudioEnabled} " +
+                    "reverb=${settingsManager.reverbPreset}/${settingsManager.convolutionSpace} " +
+                    "dynamics=${settingsManager.dynamicsPreset} visualizer(mini/full/glow)=" +
+                    "${pm.isMiniPlayerVisualizerEnabled}/${pm.isFullPlayerVisualizerEnabled}/${pm.isCoverGlowEnabled}"
+            )
+        }
         slot.setBalance(PlaybackManager.getInstance(applicationContext).balance)
         slot.setBassBoost(settingsManager.isBassBoostEnabled, settingsManager.bassBoostStrength)
         slot.setSpatialAudio(settingsManager.isSpatialAudioEnabled, settingsManager.spatialAudioStrength)
@@ -881,6 +891,10 @@ class MusicService : MediaBrowserServiceCompat() {
             return
         }
         primarySlot = slot
+        // Attach the Visualizer (if a switch needs it) before the new song starts sounding, so its
+        // effect chain is not rebuilt under audio that is already playing. A no-op while the
+        // session id is not ready yet; onPrimaryReady covers that case.
+        PlaybackManager.getInstance(applicationContext).startVisualizer()
 
         pendingRestoreAndPlay = startPlaying
         try {
@@ -1513,6 +1527,10 @@ class MusicService : MediaBrowserServiceCompat() {
             return
         }
         primarySlot = slot
+        // Attach the Visualizer (if a switch needs it) before the new song starts sounding, so its
+        // effect chain is not rebuilt under audio that is already playing. A no-op while the
+        // session id is not ready yet; onPrimaryReady covers that case.
+        PlaybackManager.getInstance(applicationContext).startVisualizer()
         pendingRestorePositionMs = positionMs
         pendingRestoreAndPlay = andPlay
 
@@ -1876,6 +1894,7 @@ class MusicService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         becomingNoisyReceiver?.let { unregisterReceiver(it) }
+        PlaybackManager.peekInstance()?.releaseVisualizer()
         safeRelease(equalizer)
         try { loudnessEffect?.releaseAll() } catch (e: Exception) { e.printStackTrace() }
         safeRelease(secondaryEqualizer)

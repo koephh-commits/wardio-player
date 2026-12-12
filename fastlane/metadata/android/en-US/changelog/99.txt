@@ -1,0 +1,1 @@
+- Fix: music no longer stutters or crackles when opening or leaving the app, or when the screen turns off or on, with the visualizer or cover glow enabled

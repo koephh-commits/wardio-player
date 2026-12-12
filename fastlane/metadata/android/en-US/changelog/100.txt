@@ -1,0 +1,2 @@
+- Fix: stutter when opening or leaving the app, or when the screen turns off or on (playback engine scheduling)
+- Fix: the visualizer and cover glow no longer re-attach to the audio every time the app is shown or hidden

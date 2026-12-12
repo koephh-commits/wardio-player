@@ -399,6 +399,10 @@ class PlaybackManager private constructor(private val context: Context) {
     private val _visualizerData = MutableStateFlow(FloatArray(48) { 0.1f })
     val visualizerData = _visualizerData.asStateFlow()
     private var visualizer: Visualizer? = null
+    /** Audio session [visualizer] is attached to (0 while it is null). */
+    private var visualizerSessionId = 0
+    /** True while the captured data is actually drawn; the effect itself stays attached. */
+    private var isVisualizerFeeding = false
 
     // Cover-glow energy, 0..1, computed in the Visualizer callback straight from the raw FFT.
     // The glow used to average the 48 display bars, which are dominated by quiet mid/high bins and
@@ -431,6 +435,11 @@ class PlaybackManager private constructor(private val context: Context) {
         glowLastNs = 0L
         barsLastPublishNs = 0L
         _coverGlowEnergy.value = 0f
+        glowDiagStartNs = 0L
+        glowDiagFrames = 0
+        glowDiagRawMax = 0f
+        glowDiagEnergyMin = 1f
+        glowDiagEnergyMax = 0f
     }
 
     private fun updateCoverGlowEnergy(fft: ByteArray) {
@@ -767,14 +776,16 @@ class PlaybackManager private constructor(private val context: Context) {
         savePlaybackState(wasPlaying = startPlayback)
     }
 
+    /** True when at least one switch that needs live audio data is on. */
+    private fun visualizerConfigured(): Boolean =
+        isMiniPlayerVisualizerEnabled || isFullPlayerVisualizerEnabled || isCoverGlowEnabled
+
     /**
-     * True while something on screen consumes live audio data, i.e. the Visualizer effect is worth
-     * its cost. The mini-player strip is visible on the main screens, so with it on the effect
-     * runs whenever the UI is visible (unchanged). The full-player strip and the cover glow are drawn only inside
-     * the full player, so when they are the only consumers the effect runs only while that screen
-     * is open. Creating the effect makes the audio server rebuild the track's effect chain (a
-     * click / dropout), and doing that on every return to the app showed up in the playback log
-     * as a burst of AUDIO UNDERRUN right after "UI visible=true".
+     * True while something on screen is drawing the audio data right now. This only decides
+     * whether the captured data is used. It must NOT decide whether the Visualizer effect
+     * exists: creating or releasing an effect on a playing session makes the audio server
+     * rebuild the track's effect chain, which was heard as a stutter on every app open / exit /
+     * screen off / screen on (AUDIO UNDERRUN right after each "UI visible=" line in the log).
      */
     private fun visualizerWanted(): Boolean =
         isUiVisible && (
@@ -784,12 +795,8 @@ class PlaybackManager private constructor(private val context: Context) {
 
     /**
      * True only while WardioMainActivity is started (on screen). The visualizer bars and the cover
-     * glow are drawn nowhere else, but the Visualizer effect used to keep running in the background
-     * and was released + re-created on EVERY track change. Creating an effect on the output session
-     * makes the audio server rebuild the track's effect chain, which is audible as a click or a
-     * burst of crackling, and its FFT callbacks keep the main thread busy for nothing. So it now
-     * runs only while it can actually be seen. Starts false: a service-only process (widget
-     * button, no UI) never needs it; the activity sets it true on ON_START.
+     * glow are drawn nowhere else, so while false the captured data is ignored. The effect stays
+     * attached to the session (see [visualizerWanted]).
      */
     @Volatile
     private var isUiVisible = false
@@ -797,7 +804,7 @@ class PlaybackManager private constructor(private val context: Context) {
     fun setUiVisible(visible: Boolean) {
         if (isUiVisible == visible) return
         isUiVisible = visible
-        PlaybackLog.log("UI visible=$visible (visualizer ${if (visible) "may start" else "stopped"})")
+        PlaybackLog.log("UI visible=$visible")
         if (visible) {
             if (isPlaying) startVisualizer()
         } else {
@@ -828,9 +835,15 @@ class PlaybackManager private constructor(private val context: Context) {
         }
     }
 
+    /**
+     * Makes sure the Visualizer is attached to the current session, and starts or stops using its
+     * data. Safe to call often: an effect already attached to this session is left untouched.
+     * It is attached as soon as the song is ready (even with the UI hidden), so that opening the
+     * app or turning the screen on later never has to create it in the middle of a song.
+     */
     fun startVisualizer() {
-        if (!visualizerWanted()) {
-            stopVisualizer()
+        if (!visualizerConfigured()) {
+            releaseVisualizer()
             return
         }
 
@@ -842,6 +855,16 @@ class PlaybackManager private constructor(private val context: Context) {
         val sessionId = musicService?.getAudioSessionId() ?: 0
         if (sessionId == 0) return
 
+        val alive = try { visualizer?.enabled == true } catch (_: Exception) { false }
+        if (!alive || visualizerSessionId != sessionId) attachVisualizer(sessionId)
+
+        isVisualizerFeeding = visualizerWanted()
+        if (!isVisualizerFeeding) clearVisualizerData()
+    }
+
+    private fun attachVisualizer(sessionId: Int) {
+        releaseVisualizer()
+
         // The new effect is kept in a local until it is fully set up. It used to be created inside
         // `visualizer = Visualizer(...).apply { ... }`, so when captureSize / the listener /
         // `enabled` threw, the freshly created native effect was never assigned anywhere and never
@@ -849,8 +872,6 @@ class PlaybackManager private constructor(private val context: Context) {
         // kept pointing at the old, already-released instance.
         var created: Visualizer? = null
         try {
-            visualizer?.release()
-            visualizer = null
             val fresh = Visualizer(sessionId)
             created = fresh
             fresh.apply {
@@ -858,7 +879,7 @@ class PlaybackManager private constructor(private val context: Context) {
                 setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                     override fun onWaveFormDataCapture(v: Visualizer?, data: ByteArray?, samplingRate: Int) {}
                     override fun onFftDataCapture(v: Visualizer?, data: ByteArray?, samplingRate: Int) {
-                        if (data == null) return
+                        if (data == null || !isVisualizerFeeding) return
                         updateCoverGlowEnergy(data)
                         val nowNs = System.nanoTime()
                         if (nowNs - barsLastPublishNs < BARS_PUBLISH_INTERVAL_NS) return
@@ -893,6 +914,7 @@ class PlaybackManager private constructor(private val context: Context) {
                 )
             }
             visualizer = fresh
+            visualizerSessionId = sessionId
         } catch (e: Exception) {
             e.printStackTrace()
             try { created?.release() } catch (_: Exception) {}
@@ -900,40 +922,53 @@ class PlaybackManager private constructor(private val context: Context) {
         }
     }
 
+    /** Stops drawing the audio data (pause, UI hidden). The effect stays attached. */
     fun stopVisualizer() {
+        isVisualizerFeeding = false
+        clearVisualizerData()
+    }
+
+    /** Removes the effect: all consumers switched off, the session changed, or the service ends. */
+    fun releaseVisualizer() {
         // Cleared first, and each call guarded: `enabled = false` throws IllegalStateException on an
         // instance that was already released, which used to skip release() / the reset below and
         // propagate to the caller.
         val v = visualizer
         visualizer = null
+        visualizerSessionId = 0
         if (v != null) {
             try { v.enabled = false } catch (_: Exception) {}
             try { v.release() } catch (_: Exception) {}
+            PlaybackLog.log("visualizer released")
         }
+        stopVisualizer()
+    }
+
+    private fun clearVisualizerData() {
         val resetData = FloatArray(48) { 0.1f }
         lastMagnitudes = resetData
         _visualizerData.value = resetData
-        // The glow falls back to its resting level when capture stops (pause / switch off).
+        // The glow falls back to its resting level when capture is not being used.
         resetCoverGlowState()
     }
 
     fun toggleFullPlayerVisualizer() {
         isFullPlayerVisualizerEnabled = !isFullPlayerVisualizerEnabled
         settings.isFullPlayerVisualizerEnabled = isFullPlayerVisualizerEnabled
-        if (isFullPlayerVisualizerEnabled) startVisualizer() else if (!visualizerWanted()) stopVisualizer()
+        startVisualizer()
     }
 
     fun toggleMiniPlayerVisualizer() {
         isMiniPlayerVisualizerEnabled = !isMiniPlayerVisualizerEnabled
         settings.isMiniPlayerVisualizerEnabled = isMiniPlayerVisualizerEnabled
-        if (isMiniPlayerVisualizerEnabled) startVisualizer() else if (!visualizerWanted()) stopVisualizer()
+        startVisualizer()
     }
 
     @JvmName("applyCoverGlowEnabled")
     fun setCoverGlowEnabled(enabled: Boolean) {
         isCoverGlowEnabled = enabled
         settings.isCoverGlowEnabled = enabled
-        if (enabled) startVisualizer() else if (!visualizerWanted()) stopVisualizer()
+        startVisualizer()
     }
 
     /**

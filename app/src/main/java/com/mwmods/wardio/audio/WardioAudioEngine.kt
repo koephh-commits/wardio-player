@@ -110,6 +110,12 @@ class WardioPlayerSlot(context: Context) {
             // Partial wake lock while this player is playing, so the CPU is not parked or
             // aggressively throttled in the background while the DSP chain is running.
             .setWakeMode(C.WAKE_MODE_LOCAL)
+            // Media3 1.11 turned "dynamic scheduling" on by default: the playback thread sleeps
+            // longer between buffer refills, based on how much audio it thinks is still queued.
+            // A late wake-up (app opened / left, screen off / on) then empties the AudioTrack and
+            // is heard as a stutter. Back to the fixed short interval used before 1.11: a few
+            // more CPU wake-ups, but the buffer stays full.
+            .experimentalSetDynamicSchedulingEnabled(false)
             .build()
     }
 
