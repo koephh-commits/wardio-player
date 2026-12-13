@@ -154,6 +154,10 @@ fun QueueBubbleHost(
 ) {
     val context = LocalContext.current
     val queued = playbackManager.getQueuedAhead()
+    // Save the session as soon as the queue changes (add / remove / reorder / clear), not only on
+    // pause or every 5 s, so closing or killing the app right after never loses it.
+    val queuedIdsKey = queued.map { it.id }
+    LaunchedEffect(queuedIdsKey) { playbackManager.savePlaybackState() }
     var showSheet by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
 

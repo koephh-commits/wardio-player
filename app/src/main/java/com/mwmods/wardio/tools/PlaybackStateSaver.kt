@@ -21,6 +21,9 @@ data class SavedPlaybackState(
     val queueHomeOrder: List<Long> = emptyList(),
     val queueHomeShuffle: List<Long> = emptyList(),
     val queueDisplacedIds: List<Long> = emptyList(),
+    // The songs waiting in the "Play next" queue, saved explicitly (empty in states saved by older versions,
+    // which fall back to the block of songs right behind the current one).
+    val queuedAheadIds: List<Long> = emptyList(),
 )
 
 class PlaybackStateSaver(private val prefs: SharedPreferences) {

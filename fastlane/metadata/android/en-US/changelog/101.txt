@@ -1,0 +1,2 @@
+- Fix: the song options sheet (three dots) showed another song's cover; it now shows the song's own cover, like the list
+- Fix: the "Play next" queue is now saved the moment it changes and is restored after the app is closed and reopened

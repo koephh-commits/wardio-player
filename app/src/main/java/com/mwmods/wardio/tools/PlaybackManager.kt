@@ -141,6 +141,9 @@ class PlaybackManager private constructor(private val context: Context) {
     }
 
     fun savePlaybackState(wasPlaying: Boolean = isPlaying) {
+        // Before the saved session is restored (cold start) there is no current song: saving now
+        // would overwrite the saved session and its "Play next" queue with an empty one.
+        if (currentSong == null) return
         val pos = musicService?.currentPosition()?.toLong() ?: 0L
         playbackStateSaver.save(
             SavedPlaybackState(
@@ -157,7 +160,8 @@ class PlaybackManager private constructor(private val context: Context) {
                 queueSections = queueSections,
                 queueHomeOrder = if (queuedAheadIds.isEmpty()) emptyList() else queueHomeOrder.orEmpty(),
                 queueHomeShuffle = if (queuedAheadIds.isEmpty()) emptyList() else queueHomeShuffle.orEmpty(),
-                queueDisplacedIds = if (queuedAheadIds.isEmpty()) emptyList() else queueDisplacedIds.toList()
+                queueDisplacedIds = if (queuedAheadIds.isEmpty()) emptyList() else queueDisplacedIds.toList(),
+                queuedAheadIds = queuedAheadIds.toList()
             )
         )
     }
@@ -251,6 +255,17 @@ class PlaybackManager private constructor(private val context: Context) {
 
         frontQueueInsertCount = saved.frontQueueInsertCount
         rebuildQueuedAheadFromBlock()
+        // Saved explicitly by this version: exactly the songs the user queued, in their order.
+        if (saved.queuedAheadIds.isNotEmpty()) {
+            val inList = restoredSongs.mapTo(HashSet()) { it.id }
+            val explicit = saved.queuedAheadIds.filter { it in inList && it != restoredCurrent.id }
+            if (explicit.isNotEmpty()) {
+                queuedAheadIds.clear()
+                explicit.forEach { queuedAheadIds.add(it) }
+                recomputeFrontQueueBlock()
+                queueRevision++
+            }
+        }
         restoreQueueHome(saved)
         isQueueFinished = false
         stateRestored = true
@@ -1318,6 +1333,7 @@ class PlaybackManager private constructor(private val context: Context) {
         activeCategory = null
         currentSong = null
         resetQueueCounts()
+        playbackStateSaver.clear()
         settings.activeCategory = ""
     }
 

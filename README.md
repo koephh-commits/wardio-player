@@ -104,7 +104,7 @@ Wardio is built with privacy as a core principle:
 
 ## 🏷 Version
 
-Current version: **3.3.56** (`versionCode` 100). See `fastlane/metadata/android/en-US/changelog/` for release notes and `TECHNICAL_REFERENCE.md` for the code structure.
+Current version: **3.3.57** (`versionCode` 101). See `fastlane/metadata/android/en-US/changelog/` for release notes and `TECHNICAL_REFERENCE.md` for the code structure.
 
 ## 🛠 Build Requirements
 
