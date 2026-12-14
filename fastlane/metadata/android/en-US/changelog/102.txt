@@ -1,0 +1,1 @@
+- Fix: the real-space reverb (Drum Room, Five Columns, Musikvereinsaal, Going Home, Derlon Sanctuary, Large Echo Hall) was far louder than the song itself and distorted at the default level; each space is now loudness-calibrated so the wet level is a true dry/wet balance

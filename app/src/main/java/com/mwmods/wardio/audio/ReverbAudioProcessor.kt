@@ -75,8 +75,17 @@ class ReverbAudioProcessor(
         val earlyReflectionsLevel: Float = 0.25f,
     )
 
-    /** One of the six bundled real-IR spaces the user can pick via [setIrSpace]. */
-    data class IrSpace(val assetPath: String, val displayName: String)
+    /**
+     * One of the six bundled real-IR spaces the user can pick via [setIrSpace].
+     *
+     * [levelGain] is a fixed loudness calibration for the raw recording. The WAVs are stored at a
+     * high level, so convolving against them as-is makes the wet signal 14-25 dB LOUDER than the
+     * dry music (worst: "Going Home"), which drowned the song and hit the soft limiter even at the
+     * default 30% wet. Each value is 1 / (RMS gain of that IR measured on pink noise, i.e. music-like
+     * spectrum, at 44.1 kHz), so the wet-only signal ends up at the same level as the dry one and
+     * the wet slider is a true dry/wet balance with the same loudness for every space.
+     */
+    data class IrSpace(val assetPath: String, val displayName: String, val levelGain: Float)
 
     companion object {
         private const val TAG = "ReverbAudioProcessor"
@@ -106,12 +115,12 @@ class ReverbAudioProcessor(
 
         // Real-IR spaces bundled as assets
         val AVAILABLE_IR_SPACES = listOf(
-            IrSpace("reverb_ir/small_drum_room.wav", "Drum Room"),
-            IrSpace("reverb_ir/five_columns.wav", "Five Columns"),
-            IrSpace("reverb_ir/musikvereinsaal.wav", "Musikvereinsaal"),
-            IrSpace("reverb_ir/going_home.wav", "Going Home"),
-            IrSpace("reverb_ir/derlon_sanctuary.wav", "Derlon Sanctuary"),
-            IrSpace("reverb_ir/large_long_echo_hall.wav", "Large Echo Hall"),
+            IrSpace("reverb_ir/small_drum_room.wav", "Drum Room", 0.1327f),
+            IrSpace("reverb_ir/five_columns.wav", "Five Columns", 0.1218f),
+            IrSpace("reverb_ir/musikvereinsaal.wav", "Musikvereinsaal", 0.0986f),
+            IrSpace("reverb_ir/going_home.wav", "Going Home", 0.0560f),
+            IrSpace("reverb_ir/derlon_sanctuary.wav", "Derlon Sanctuary", 0.2009f),
+            IrSpace("reverb_ir/large_long_echo_hall.wav", "Large Echo Hall", 0.0710f),
         )
 
         // High: the full recorded IR. The block size is 1024 (was 512): the stereo-packed engine
@@ -161,7 +170,12 @@ class ReverbAudioProcessor(
             val blockSize = if (highQuality) HIGH_QUALITY_BLOCK_SIZE else LOW_QUALITY_BLOCK_SIZE
             val capped = ImpulseResponseLoader.applyLengthCap(resampled, capSeconds)
             if (capped.isEmpty()) return null
-            val kernel = PartitionedConvolution.Kernel(capped, blockSize)
+            // Level calibration (see IrSpace.levelGain). A denser IR (higher session rate than the
+            // 44.1 kHz source) sums more samples, so the gain is scaled by sourceRate / sessionRate
+            // to keep the wet loudness identical at every output sample rate.
+            val gain = ir.levelGain * (decoded.sourceSampleRate.toFloat() / rate.toFloat())
+            val calibrated = FloatArray(capped.size) { capped[it] * gain }
+            val kernel = PartitionedConvolution.Kernel(calibrated, blockSize)
             storeKernel(key, kernel)
             Log.i(TAG, "IR kernel ready: ${ir.displayName} (${if (highQuality) "High" else "Low"}) at ${rate}Hz (source ${decoded.sourceSampleRate}Hz)")
             return kernel
