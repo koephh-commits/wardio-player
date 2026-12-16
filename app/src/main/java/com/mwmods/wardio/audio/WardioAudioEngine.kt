@@ -64,9 +64,11 @@ class WardioPlayerSlot(context: Context) {
                     // the DSP chain (running on ExoPlayer's playback thread) and the hardware. When
                     // the app leaves the foreground (Home button) Android moves the process to a
                     // lower scheduling group and the playback thread can be starved for a few
-                    // hundred ms, which is heard as crackling / stutter. A 500 ms floor rides that
-                    // out. Trade-off: sliders that act inside the processor chain (bass, spatial,
-                    // reverb, balance) are heard ~250 ms later than before.
+                    // hundred ms, which is heard as crackling / stutter. The playback log of build
+                    // 3.3.58 on a Redmi 17 showed feed gaps of 415-758 ms (sinceLastFeedMs) at every
+                    // app open / exit, longer than the old 500 ms buffer, so the floor is now 1.5 s.
+                    // Trade-off: sliders that act inside the processor chain (bass, spatial, reverb,
+                    // balance) and speed / pitch changes are heard up to ~1.5 s later.
                     .setAudioTrackBufferSizeProvider(
                         DefaultAudioTrackBufferSizeProvider.Builder()
                             .setMinPcmBufferDurationUs(PCM_MIN_BUFFER_US)
@@ -263,8 +265,8 @@ class WardioPlayerSlot(context: Context) {
 
     private companion object {
         // AudioTrack buffer bounds (microseconds); see buildAudioSink above.
-        const val PCM_MIN_BUFFER_US = 500_000
-        const val PCM_MAX_BUFFER_US = 1_000_000
+        const val PCM_MIN_BUFFER_US = 1_500_000
+        const val PCM_MAX_BUFFER_US = 2_000_000
         const val UNDERRUN_WINDOW_MS = 600L
         const val STORM_MIN_EVENTS = 10
         const val STORM_MIN_SPAN_MS = 350L

@@ -1,0 +1,2 @@
+- Fix: audio stutter when leaving / reopening the app or turning the screen off and on (seen on Redmi 17, worst with OGG files): the playback log showed the audio thread being fed up to 760 ms late, longer than the old 500 ms audio buffer; the buffer is now 1.5 s. Bass, spatial, reverb and speed/pitch changes are heard slightly later because of it
+- The playback log now records each song's format and bitrate

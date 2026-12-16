@@ -16,8 +16,8 @@ android {
     applicationId = "com.mwmods.wardio"
     minSdk = 24
     targetSdk = 36
-    versionCode = 102
-    versionName = "3.3.58"
+    versionCode = 103
+    versionName = "3.3.59"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

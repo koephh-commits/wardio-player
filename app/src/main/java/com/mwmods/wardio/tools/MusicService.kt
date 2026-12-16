@@ -899,6 +899,7 @@ class MusicService : MediaBrowserServiceCompat() {
         pendingRestoreAndPlay = startPlaying
         try {
             slot.player.addListener(primaryPlayerListener)
+            PlaybackLog.log("media format=${song.format} bitrate=${song.bitrate}")
             slot.setMedia(song.uri)
             slot.player.playWhenReady = startPlaying
         } catch (e: Exception) {
@@ -1536,6 +1537,7 @@ class MusicService : MediaBrowserServiceCompat() {
 
         try {
             slot.player.addListener(primaryPlayerListener)
+            PlaybackLog.log("media format=${song.format} bitrate=${song.bitrate}")
             slot.setMedia(song.uri)
             slot.player.playWhenReady = andPlay
         } catch (e: Exception) {
