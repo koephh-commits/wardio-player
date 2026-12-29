@@ -71,35 +71,19 @@ Wardio is built with privacy as a core principle:
 ## 📱 ScreenShot
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="140">
 </p>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/10.png" width="140">
-</p>
-
-<p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/11.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/12.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/13.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/14.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/15.png" width="140">
-</p>
-
-<p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/16.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/17.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/18.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/19.png" width="140">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/20.png" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.jpg" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.jpg" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.jpg" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.jpg" width="140">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/10.jpg" width="140">
 </p>
 
 ## 🏷 Version
