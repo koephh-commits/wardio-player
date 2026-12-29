@@ -13,18 +13,16 @@ import kotlin.math.roundToInt
  *
  * Three open, well-known building blocks, each doing one job:
  *
- * 1. **Mid/Side widening** (the "Stereo Widen" found in JamesDSP / EasyEffects): the side signal
- *    (what differs between left and right) is raised by up to [WIDTH] — but only above ~250 Hz.
- *    Widening the bass would make it loose and phasey; the highs are where width is heard. A delayed,
- *    high-passed copy of the mid signal is added to the side too (pseudo-stereo), so even near-mono
- *    recordings open up; it cancels in a mono downmix.
- * 2. **Head-model crossfeed** (the Bauer / libbs2b topology): each ear also hears the *other*
- *    channel, low-passed at 700 Hz (the head shadows highs), reduced by [CROSSFEED] and delayed by
- *    the inter-aural time difference of speakers at +-30 degrees (~0.26 ms). The direct path gets
- *    the matching high-shelf boost, so a centred (mono) signal keeps a perfectly flat response.
- *    This is what moves the sound from "inside the head" to "speakers in front of you".
- * 3. **Early reflections**: four faint, decorrelated, high-cut echoes between 9 and 34 ms that
- *    give the virtual room a sense of depth and size.
+ * 1. **Frequency-shaped Mid/Side widening**: the side signal is raised by up to [WIDTH] only
+ *    above ~220 Hz so bass stays tight and centered. A gentle, band-limited dual-tap decorrelated
+ *    copy of the mid signal adds subtle stereo air even to narrow recordings without metallic comb
+ *    filtering, and cancels completely in a mono downmix.
+ * 2. **Head-model crossfeed** (Bauer / libbs2b topology): each ear hears the opposite channel
+ *    low-passed at 700 Hz (head shadow), attenuated by [CROSSFEED], and delayed by the real
+ *    inter-aural time difference of speakers at +-30 degrees (~0.26 ms). The direct path gets the
+ *    matching high-frequency compensation so centered vocals remain crisp and natural.
+ * 3. **Band-limited early reflections**: four faint, decorrelated, high-cut & high-passed room
+ *    reflections (11.7 to 38.9 ms) that add depth and air without boxy/hollow coloration.
  *
  * One amount `wet` (0..1) mixes the processed signal in parallel with the dry one. No coefficient
  * ever changes during playback — `wet` is slewed per sample — so moving the slider or toggling the
@@ -36,33 +34,36 @@ internal class SpatialEngine(sampleRate: Int) {
 
     companion object {
         /** Side-signal gain above [SIDE_CORNER_HZ] at full strength (1.0 = no widening). */
-        const val WIDTH = 3.2
-        const val SIDE_CORNER_HZ = 250.0
+        const val WIDTH = 2.05
+        const val SIDE_CORNER_HZ = 220.0
 
         /**
-         * Pseudo-stereo: a copy of the mid signal, delayed [PSEUDO_MS] and high-passed, is added to the
-         * side channel. It opens up near-mono material that has no side content to widen, and it adds
-         * to left and subtracts from right, so a mono downmix cancels it again (mono-compatible).
+         * Dual-tap decorrelated pseudo-stereo: two mutually-prime delayed copies of the mid signal,
+         * band-limited to [PSEUDO_HIGHPASS_HZ]..[PSEUDO_LOWPASS_HZ], added in opposite polarity to
+         * the side channel. Opens up narrow/mono tracks without single-tap comb-filter ringing.
          */
-        const val PSEUDO_MS = 13.7
-        const val PSEUDO_GAIN = 0.4
-        const val PSEUDO_CORNER_HZ = 800.0
+        const val PSEUDO_MS_A = 11.3
+        const val PSEUDO_MS_B = 19.7
+        const val PSEUDO_GAIN = 0.18
+        const val PSEUDO_HIGHPASS_HZ = 700.0
+        const val PSEUDO_LOWPASS_HZ = 6000.0
 
-        /** Crossfeed: cut-off of the head-shadow filter, level of the opposite channel, time difference. */
+        /** Crossfeed: head-shadow cut-off, opposite-channel level, and real +-30 deg speaker ITD (~0.26 ms). */
         const val CROSSFEED_HZ = 700.0
-        const val CROSSFEED = 0.5
-        const val ITD_SECONDS = 0.00008
+        const val CROSSFEED = 0.36
+        const val ITD_SECONDS = 0.00026
 
-        /** Early reflections: air-absorption low-pass, then (delay in ms, gain) for each tap. */
-        const val REFLECTION_LOWPASS_HZ = 4500.0
-        val REFLECTION_MS_SAME = doubleArrayOf(15.3, 31.7)
-        val REFLECTION_MS_CROSS = doubleArrayOf(9.1, 22.9)
-        val REFLECTION_GAIN_SAME = doubleArrayOf(0.15, 0.10)
-        val REFLECTION_GAIN_CROSS = doubleArrayOf(0.22, 0.14)
+        /** Early reflections: band-limited air-absorption filters, then (delay in ms, gain) per tap. */
+        const val REFLECTION_HIGHPASS_HZ = 280.0
+        const val REFLECTION_LOWPASS_HZ = 5200.0
+        val REFLECTION_MS_SAME = doubleArrayOf(11.7, 27.1)
+        val REFLECTION_MS_CROSS = doubleArrayOf(19.3, 38.9)
+        val REFLECTION_GAIN_SAME = doubleArrayOf(0.06, 0.04)
+        val REFLECTION_GAIN_CROSS = doubleArrayOf(0.08, 0.06)
 
-        /** Output trim at full strength (0.3 = -3.1 dB, cancels the loudness the widening adds) and soft-limiter knee. */
-        const val HEADROOM_TRIM = 0.3
-        const val LIMITER_KNEE = 0.85
+        /** Light output trim at full strength (0.14 = ~-1.3 dB) and soft-limiter knee. */
+        const val HEADROOM_TRIM = 0.14
+        const val LIMITER_KNEE = 0.88
 
         const val SLEW_SECONDS = 0.03
         private const val INV_PCM = 1.0 / 32768.0
@@ -74,13 +75,16 @@ internal class SpatialEngine(sampleRate: Int) {
 
     private val sideLowCoef = onePole(SIDE_CORNER_HZ)
     private val crossLowCoef = onePole(CROSSFEED_HZ)
-    private val pseudoLowCoef = onePole(PSEUDO_CORNER_HZ)
+    private val pseudoHpCoef = onePole(PSEUDO_HIGHPASS_HZ)
+    private val pseudoLpCoef = onePole(PSEUDO_LOWPASS_HZ)
+    private val reflHpCoef = onePole(REFLECTION_HIGHPASS_HZ)
     private val airCoef = onePole(REFLECTION_LOWPASS_HZ)
     private val slew = 1.0 - exp(-1.0 / (fs * SLEW_SECONDS))
 
-    // Delay line for the pseudo-stereo copy of the mid signal.
-    private val pseudoDelay = (PSEUDO_MS * 0.001 * fs).roundToInt().coerceAtLeast(1)
-    private val pseudoSize = nextPow2(pseudoDelay + 2)
+    // Dual-tap delay line for the decorrelated pseudo-stereo copy of the mid signal.
+    private val pseudoDelayA = (PSEUDO_MS_A * 0.001 * fs).roundToInt().coerceAtLeast(1)
+    private val pseudoDelayB = (PSEUDO_MS_B * 0.001 * fs).roundToInt().coerceAtLeast(1)
+    private val pseudoSize = nextPow2(maxOf(pseudoDelayA, pseudoDelayB) + 2)
     private val pseudoMask = pseudoSize - 1
     private val pseudoRing = DoubleArray(pseudoSize)
 
@@ -91,7 +95,7 @@ internal class SpatialEngine(sampleRate: Int) {
     private val itdL = DoubleArray(itdSize)
     private val itdR = DoubleArray(itdSize)
 
-    // Early-reflection delay line (one ring per ear, holding the air-filtered ear signal).
+    // Early-reflection delay line (one ring per ear, holding the band-limited ear signal).
     private val tapCount = REFLECTION_MS_SAME.size
     private val tapSame = IntArray(tapCount) { (REFLECTION_MS_SAME[it] * 0.001 * fs).roundToInt().coerceAtLeast(1) }
     private val tapCross = IntArray(tapCount) { (REFLECTION_MS_CROSS[it] * 0.001 * fs).roundToInt().coerceAtLeast(1) }
@@ -101,10 +105,13 @@ internal class SpatialEngine(sampleRate: Int) {
     private val erR = DoubleArray(erSize)
 
     private var sideLow = 0.0
-    private var pseudoLow = 0.0
+    private var pseudoHpState = 0.0
+    private var pseudoLpState = 0.0
     private var pseudoPos = 0
     private var crossLowL = 0.0
     private var crossLowR = 0.0
+    private var reflHpL = 0.0
+    private var reflHpR = 0.0
     private var airL = 0.0
     private var airR = 0.0
     private var itdPos = 0
@@ -124,7 +131,9 @@ internal class SpatialEngine(sampleRate: Int) {
     }
 
     private fun resetState() {
-        sideLow = 0.0; pseudoLow = 0.0; pseudoPos = 0; pseudoRing.fill(0.0); crossLowL = 0.0; crossLowR = 0.0; airL = 0.0; airR = 0.0
+        sideLow = 0.0; pseudoHpState = 0.0; pseudoLpState = 0.0; pseudoPos = 0; pseudoRing.fill(0.0)
+        crossLowL = 0.0; crossLowR = 0.0
+        reflHpL = 0.0; reflHpR = 0.0; airL = 0.0; airR = 0.0
         itdL.fill(0.0); itdR.fill(0.0); erL.fill(0.0); erR.fill(0.0)
         itdPos = 0; erPos = 0
     }
@@ -166,20 +175,26 @@ internal class SpatialEngine(sampleRate: Int) {
             val xl = input.short * INV_PCM
             val xr = input.short * INV_PCM
 
-            // 1. Mid/Side widening, highs only.
+            // 1. Mid/Side widening above 220 Hz + dual-tap decorrelated pseudo-stereo air.
             val mid = 0.5 * (xl + xr)
             val side = 0.5 * (xl - xr)
             sideLow += sideLowCoef * (side - sideLow)
+
             pseudoRing[pseudoPos] = mid
-            val delayedMid = pseudoRing[(pseudoPos - pseudoDelay) and pseudoMask]
+            val tapA = pseudoRing[(pseudoPos - pseudoDelayA) and pseudoMask]
+            val tapB = pseudoRing[(pseudoPos - pseudoDelayB) and pseudoMask]
             pseudoPos = (pseudoPos + 1) and pseudoMask
-            pseudoLow += pseudoLowCoef * (delayedMid - pseudoLow)
-            val pseudoSide = PSEUDO_GAIN * (delayedMid - pseudoLow)
+            val pseudoRaw = 0.65 * tapA - 0.35 * tapB
+            pseudoHpState += pseudoHpCoef * (pseudoRaw - pseudoHpState)
+            val pseudoHp = pseudoRaw - pseudoHpState
+            pseudoLpState += pseudoLpCoef * (pseudoHp - pseudoLpState)
+            val pseudoSide = PSEUDO_GAIN * pseudoLpState
+
             val wideSide = side + (WIDTH - 1.0) * (side - sideLow) + pseudoSide
             val wl = mid + wideSide
             val wr = mid - wideSide
 
-            // 2. Crossfeed. direct = (x + g * highpassed x) / (1 + g); cross = g * delayed lowpassed other / (1 + g).
+            // 2. Bauer / bs2b head-model crossfeed with real ~0.26 ms speaker ITD.
             crossLowL += crossLowCoef * (wl - crossLowL)
             crossLowR += crossLowCoef * (wr - crossLowR)
             val delayedL = itdL[(itdPos - itdSamples) and itdMask]
@@ -190,9 +205,11 @@ internal class SpatialEngine(sampleRate: Int) {
             val earL = (wl + g * (wl - crossLowL) + g * delayedR) * directNorm
             val earR = (wr + g * (wr - crossLowR) + g * delayedL) * directNorm
 
-            // 3. Early reflections, taken from the air-filtered ear signals (so they never smear the transients).
-            airL += airCoef * (earL - airL)
-            airR += airCoef * (earR - airR)
+            // 3. Band-limited early reflections (280 Hz – 5.2 kHz) for crisp, non-boxy depth.
+            reflHpL += reflHpCoef * (earL - reflHpL)
+            reflHpR += reflHpCoef * (earR - reflHpR)
+            airL += airCoef * ((earL - reflHpL) - airL)
+            airR += airCoef * ((earR - reflHpR) - airR)
             erL[erPos] = airL
             erR[erPos] = airR
             var reflL = 0.0

@@ -150,6 +150,7 @@ object ImpulseResponseLoader {
                 "fmt " -> {
                     val fmt = ByteArray(chunkSize)
                     readFully(input, fmt)
+                    if ((chunkSize and 1) != 0) input.read()
                     // audioFormat at offset 0 (1 = PCM); we accept PCM only.
                     val audioFormat = readLeShort(fmt, 0)
                     require(audioFormat.toInt() == 1) { "Only uncompressed PCM WAV is supported, got format $audioFormat" }
@@ -160,6 +161,7 @@ object ImpulseResponseLoader {
                 "data" -> {
                     val data = ByteArray(chunkSize)
                     readFully(input, data)
+                    if ((chunkSize and 1) != 0) input.read()
                     pcmData = data
                 }
                 else -> {
@@ -193,7 +195,7 @@ object ImpulseResponseLoader {
                 sum += (hi shl 8) or lo
                 pos += 2
             }
-            mono[f] = (sum / channels) / 32768f
+            mono[f] = (sum.toFloat() / channels) / 32768f
         }
         return DecodedIr(mono, sampleRate)
     }

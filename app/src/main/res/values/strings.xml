@@ -48,6 +48,14 @@
     <string name="reverb_preset_plate">Plate</string>
     <string name="reverb_preset_cathedral">Cathedral</string>
     <string name="reverb_preset_electronic_echo">Electronic Echo</string>
+    <string name="reverb_echo_delay_label">Echo Delay Time</string>
+    <string name="reverb_echo_repeats_label">Echo Repeats / Tail</string>
+    <string name="reverb_echo_hint">Stereo ping-pong echo with warm analog damping and smooth shimmer wash</string>
+    <string name="reverb_active_badge">Active</string>
+    <string name="eq_section_graphic">Graphic Equalizer</string>
+    <string name="eq_section_enhance">Sound Enhancement</string>
+    <string name="eq_section_output">Output &amp; Tuning</string>
+    <string name="eq_save_preset_title">Save Preset</string>
     <string name="convolution_reverb_label">Real Space Reverb</string>
     <string name="convolution_reverb_description">Convolution reverb using real recorded halls — heavier on the CPU than the room presets above. Not recommended on low-end phones.</string>
     <string name="convolution_space_off">Off</string>
@@ -64,11 +72,21 @@
     <string name="balance_label">Balance</string>
     <string name="balance_reset">Reset balance</string>
     <string name="dynamics_label">Dynamics</string>
+    <string name="dynamics_none">Off</string>
+    <string name="dynamics_light">Light</string>
+    <string name="dynamics_medium">Medium</string>
+    <string name="dynamics_strong">Strong</string>
+    <string name="dynamics_night">Night</string>
     <string name="pitch_label">Pitch</string>
     <string name="pitch_reset">Reset pitch</string>
     <string name="restore_defaults">Restore defaults</string>
     <string name="disabled">Disabled</string>
     <string name="open_queue">Open Queue</string>
+    <string name="external_replay_10">Rewind 10 seconds</string>
+    <string name="external_forward_10">Forward 10 seconds</string>
+    <string name="external_playback_speed">Playback speed</string>
+    <string name="external_retry_hint">Tap play to try again</string>
+    <string name="external_repeat_one">Repeat track</string>
     
     <!-- EQ Bands -->
     <string name="band_sub_bass">Sub Bass</string>

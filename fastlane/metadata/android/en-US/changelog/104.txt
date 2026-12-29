@@ -1,0 +1,3 @@
+- Added a dedicated 2x2 square Weather-style home screen player widget (Wardio (2x2))
+- Redesigned the 2x2/square widget layout with compact cover art and output badge at top, bold title/artist, and airy circular playback controls at bottom
+- Includes all v3.3.59 improvements (Bass Boost, Spatial Audio, Pitch control, seek stall fixes)

@@ -82,6 +82,22 @@ internal class Biquad {
         set((1.0 + cw) / 2.0, -(1.0 + cw), (1.0 + cw) / 2.0, 1.0 + alpha, -2.0 * cw, 1.0 - alpha)
     }
 
+    /** Peaking EQ (bell): boosts or cuts [gainDb] centred at [freq] with width controlled by [q]. */
+    fun setPeakingEq(sampleRate: Double, freq: Double, gainDb: Double, q: Double = 1.0) {
+        val a = 10.0.pow(gainDb / 40.0)
+        val w0 = 2.0 * PI * clampFreq(sampleRate, freq) / sampleRate
+        val cw = cos(w0)
+        val alpha = sin(w0) / (2.0 * q)
+        set(
+            1.0 + alpha * a,
+            -2.0 * cw,
+            1.0 - alpha * a,
+            1.0 + alpha / a,
+            -2.0 * cw,
+            1.0 - alpha / a,
+        )
+    }
+
     private fun clampFreq(sampleRate: Double, freq: Double): Double =
         freq.coerceIn(1.0, sampleRate * 0.45)
 

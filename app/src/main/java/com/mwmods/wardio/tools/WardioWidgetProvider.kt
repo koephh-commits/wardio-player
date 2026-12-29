@@ -20,7 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-class WardioWidgetProvider : AppWidgetProvider() {
+open class WardioWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (appWidgetId in appWidgetIds) {
@@ -37,7 +37,7 @@ class WardioWidgetProvider : AppWidgetProvider() {
      * goAsync keeps the process alive for the (short) load; the work is skipped entirely when the
      * cover was already handled.
      */
-    private fun loadCoverIfNeeded(context: Context) {
+    protected fun loadCoverIfNeeded(context: Context) {
         val song = PlaybackManager.getInstance(context).currentSong ?: return
         if (!WidgetStyle.needsCoverLoad(song)) return
 
@@ -87,16 +87,26 @@ class WardioWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, WardioWidgetProvider::class.java))
             for (id in ids) updateAppWidget(context, manager, id)
+            val squareIds = manager.getAppWidgetIds(ComponentName(context, WardioSquareWidgetProvider::class.java))
+            for (id in squareIds) updateAppWidget(context, manager, id, forceSquare = true)
         }
 
-        fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
+        fun updateAppWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int,
+            forceSquare: Boolean = false
+        ) {
             val playbackManager = PlaybackManager.getInstance(context)
             val currentSong = playbackManager.currentSong
             val isPlaying = playbackManager.isPlaying
 
             // Which layout this widget uses (full / tall / one row) depends on the size the user
-            // gave it; WidgetStyle.apply below sets what that layout shows at this size.
-            val size = WidgetStyle.sizeOf(appWidgetManager.getAppWidgetOptions(appWidgetId))
+            // gave it, unless it is the dedicated 2x2 square widget (forceSquare = true).
+            val size = WidgetStyle.sizeOf(
+                appWidgetManager.getAppWidgetOptions(appWidgetId),
+                forceMode = if (forceSquare) WidgetMode.TALL else null
+            )
             val views = RemoteViews(context.packageName, size.mode.layoutRes)
 
             val openAppIntent = Intent(context, WardioMainActivity::class.java).apply {

@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Narrow widget that is still two rows or more tall (2x2, 3x2, 2x3): chosen by
-     WidgetStyle.sizeOf when the widget is narrower than the full layout needs. Cover on top,
-     title / artist and the buttons below. Same view ids as wardio_widget_layout; the output badge
-     is an icon in the top corner. WidgetStyle.apply hides the artist and the previous button when
-     space runs out (see WidgetSize). -->
+<!-- Square (2x2) Weather-style player widget layout: rounded card with compact cover art and
+     output badge on top, prominent song title & artist in the middle, and airy circular playback
+     controls anchored along the bottom. Used both by WardioSquareWidgetProvider and when the
+     main widget is resized to a narrow/square shape (WidgetMode.TALL). -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -41,69 +40,110 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:gravity="center"
-        android:padding="8dp">
+        android:padding="14dp">
 
-        <!-- Cover (default rounded shape): a rounded SQUARE bitmap, fitCenter inside whatever
-             area is left above the text, so it is never stretched. -->
-        <FrameLayout
-            android:id="@+id/cover_container"
+        <!-- Top row: compact rounded cover art (start) + audio output badge (end) -->
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginBottom="6dp">
+            android:layout_height="wrap_content"
+            android:gravity="top"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/cover_container"
+                android:layout_width="52dp"
+                android:layout_height="52dp">
+
+                <ImageView
+                    android:id="@+id/widget_cover"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/widget_cover_shape"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
 
             <ImageView
-                android:id="@+id/widget_cover"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:id="@+id/widget_cover_shaped"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/widget_cover_shape"
+                android:visibility="gone"
                 android:importantForAccessibility="no" />
-        </FrameLayout>
 
-        <!-- Cover for the square / circular / custom shapes (hidden by default). -->
-        <ImageView
-            android:id="@+id/widget_cover_shaped"
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:id="@+id/widget_output_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_pill_background"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="6dp">
+
+                <ImageView
+                    android:id="@+id/widget_output_icon"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:src="@drawable/ic_speaker"
+                    android:importantForAccessibility="no" />
+
+                <TextView
+                    android:id="@+id/widget_output_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:maxLines="1"
+                    android:text="@string/output_speaker"
+                    android:textColor="@android:color/white"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Flexible spacer gives the card the airy Weather-widget balance -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginBottom="6dp"
-            android:scaleType="fitCenter"
-            android:visibility="gone"
-            android:importantForAccessibility="no" />
+            android:layout_weight="1" />
 
+        <!-- Focal point: bold song title + artist subtitle -->
         <TextView
             android:id="@+id/widget_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/widget_sample_title"
             android:textColor="@android:color/white"
-            android:textSize="13sp"
+            android:textSize="15sp"
             android:textStyle="bold"
-            android:maxLines="1"
+            android:maxLines="2"
+            android:lineSpacingExtra="1dp"
             android:ellipsize="end"
-            android:gravity="center_horizontal" />
+            android:gravity="start" />
 
         <TextView
             android:id="@+id/widget_artist"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="2dp"
             android:text="@string/widget_sample_artist"
             android:textColor="#D0D0D0"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:maxLines="1"
             android:ellipsize="end"
-            android:gravity="center_horizontal" />
+            android:gravity="start" />
 
-        <!-- layoutDirection="ltr": Previous / Next keep their sides under RTL locales (see
-             the note in wardio_widget_layout.xml). -->
+        <!-- Bottom controls row: layoutDirection="ltr" keeps Previous/Next fixed under RTL -->
         <LinearLayout
             android:id="@+id/widget_controls_row"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="10dp"
             android:layoutDirection="ltr"
             android:gravity="center"
             android:orientation="horizontal">
@@ -112,8 +152,8 @@
                 android:id="@+id/widget_prev"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:padding="4dp"
+                android:background="@drawable/widget_sub_control_circle"
+                android:padding="7dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_prev"
                 android:tint="@android:color/white"
@@ -121,12 +161,12 @@
 
             <ImageButton
                 android:id="@+id/widget_play_pause"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="4dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:padding="4dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/widget_control_circle"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_play"
                 android:tint="@android:color/white"
@@ -136,49 +176,14 @@
                 android:id="@+id/widget_next"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:padding="4dp"
+                android:background="@drawable/widget_sub_control_circle"
+                android:padding="7dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_next"
                 android:tint="@android:color/white"
                 android:contentDescription="@string/notification_next" />
         </LinearLayout>
 
-    </LinearLayout>
-
-    <!-- Output badge, top corner (same side as in the full layout). Icon only: the name stays
-         hidden here so the badge does not cover the picture. -->
-    <LinearLayout
-        android:id="@+id/widget_output_pill"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_alignParentTop="true"
-        android:layout_alignParentEnd="true"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="8dp"
-        android:background="@drawable/widget_pill_background"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="5dp">
-
-        <ImageView
-            android:id="@+id/widget_output_icon"
-            android:layout_width="14dp"
-            android:layout_height="14dp"
-            android:src="@drawable/ic_speaker"
-            android:importantForAccessibility="no" />
-
-        <TextView
-            android:id="@+id/widget_output_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:maxLines="1"
-            android:text="@string/output_speaker"
-            android:textColor="@android:color/white"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
     </LinearLayout>
 
 </RelativeLayout>

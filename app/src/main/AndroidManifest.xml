@@ -168,6 +168,19 @@
                 android:resource="@xml/wardio_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".tools.WardioSquareWidgetProvider"
+            android:exported="false"
+            android:label="Wardio (2×2)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mwmods.wardio.WIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wardio_widget_square_info" />
+        </receiver>
+
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
             android:enabled="false"

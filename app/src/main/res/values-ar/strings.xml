@@ -48,6 +48,14 @@
     <string name="reverb_preset_plate">صفائح معدنية (Plate)</string>
     <string name="reverb_preset_cathedral">كاتدرائية (Cathedral)</string>
     <string name="reverb_preset_electronic_echo">صدى إلكتروني (Echo Delay)</string>
+    <string name="reverb_echo_delay_label">زمن تكرار الصدى</string>
+    <string name="reverb_echo_repeats_label">عدد التكرارات / طول الذيل</string>
+    <string name="reverb_echo_hint">صدى استيريو متبادل (Ping-Pong) بتكرارات دافئة وذيل ناعم</string>
+    <string name="reverb_active_badge">مفعّل</string>
+    <string name="eq_section_graphic">ترددات المعادل</string>
+    <string name="eq_section_enhance">تحسين الصوت والمجال</string>
+    <string name="eq_section_output">المخرجات والضبط الدقيق</string>
+    <string name="eq_save_preset_title">حفظ الإعداد المسبق</string>
     <string name="convolution_reverb_label">صدى الأماكن الحقيقية</string>
     <string name="convolution_reverb_description">صدى احترافي (Convolution) مبني على تسجيلات حقيقية لقاعات وغرف فعلية — أثقل على المعالج من الصدى الاصطناعي أعلاه، لا ينصح تشغيله على الهواتف الضعيفة.</string>
     <string name="convolution_space_off">إيقاف</string>
@@ -64,11 +72,21 @@
     <string name="balance_label">التوازن</string>
     <string name="balance_reset">إعادة ضبط التوازن</string>
     <string name="dynamics_label">الديناميكية</string>
+    <string name="dynamics_none">إيقاف</string>
+    <string name="dynamics_light">خفيف</string>
+    <string name="dynamics_medium">متوسط</string>
+    <string name="dynamics_strong">قوي</string>
+    <string name="dynamics_night">ليلي</string>
     <string name="pitch_label">طبقة الصوت</string>
     <string name="pitch_reset">إعادة ضبط طبقة الصوت</string>
     <string name="restore_defaults">استعادة الافتراضي</string>
     <string name="disabled">معطّل</string>
     <string name="open_queue">فتح قائمة الانتظار</string>
+    <string name="external_replay_10">إرجاع 10 ثوانٍ</string>
+    <string name="external_forward_10">تقديم 10 ثوانٍ</string>
+    <string name="external_playback_speed">سرعة التشغيل</string>
+    <string name="external_retry_hint">اضغط تشغيل لإعادة المحاولة</string>
+    <string name="external_repeat_one">تكرار المقطع</string>
 
     <!-- EQ Bands -->
     <string name="band_sub_bass">جهير فائق</string>

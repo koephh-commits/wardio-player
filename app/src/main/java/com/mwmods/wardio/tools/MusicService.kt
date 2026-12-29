@@ -899,7 +899,6 @@ class MusicService : MediaBrowserServiceCompat() {
         pendingRestoreAndPlay = startPlaying
         try {
             slot.player.addListener(primaryPlayerListener)
-            PlaybackLog.log("media format=${song.format} bitrate=${song.bitrate}")
             slot.setMedia(song.uri)
             slot.player.playWhenReady = startPlaying
         } catch (e: Exception) {
@@ -926,9 +925,6 @@ class MusicService : MediaBrowserServiceCompat() {
         val restorePos = pendingRestorePositionMs
         val restoreAndPlay = pendingRestoreAndPlay
         pendingRestorePositionMs = null
-        if (restorePos != null) {
-            slot.player.seekTo(restorePos)
-        }
 
         val sessionId = slot.audioSessionId()
         applyDspSettings(slot)
@@ -938,6 +934,19 @@ class MusicService : MediaBrowserServiceCompat() {
         val pitch = pm.playbackPitch
         if (speed != 1.0f || pitch != 1.0f) {
             slot.setSpeedAndPitch(speed, pitch)
+        }
+        // Seek AFTER playbackParameters and DSP are configured so DefaultAudioSink isn't forced to
+        // flush and reconfigure right after a seek begins.
+        if (restorePos != null && restorePos > 0L) {
+            slot.noteSeek()
+            lastSeekAtMs = SystemClock.elapsedRealtime()
+            val dur = slot.player.duration
+            val safePos = if (dur != androidx.media3.common.C.TIME_UNSET && dur > 0L) {
+                restorePos.coerceIn(0L, (dur - 150L).coerceAtLeast(0L))
+            } else {
+                restorePos.coerceAtLeast(0L)
+            }
+            slot.player.seekTo(safePos)
         }
         updatePlaybackState()
 
@@ -1033,7 +1042,7 @@ class MusicService : MediaBrowserServiceCompat() {
 
         val dur = p.duration
         if (dur != androidx.media3.common.C.TIME_UNSET && dur - pos < 1500) return   // about to end naturally
-        if (now - lastSeekAtMs < 1500) { wdLastChangeAt = now; return }               // a seek is still settling
+        if (now - lastSeekAtMs < 2000) { wdLastChangeAt = now; return }               // a seek is still settling
 
         val stalledMs = now - wdLastChangeAt
         // A frozen position together with a sustained underrun storm is the signature of the
@@ -1481,16 +1490,59 @@ class MusicService : MediaBrowserServiceCompat() {
         }
     }
 
+    private var seekJob: Job? = null
+    private val SEEK_COALESCE_MS = 65L
+
     fun seekTo(pos: Int) {
-        lastSeekAtMs = SystemClock.elapsedRealtime()
-        primarySlot?.player?.seekTo(pos.toLong())
-        updatePlaybackState()
-        updateWidget()
+        val slot = primarySlot ?: return
+        val now = SystemClock.elapsedRealtime()
+        val isRapidRepeat = (now - lastSeekAtMs) < 300L
+        lastSeekAtMs = now
+        slot.noteSeek()
+
+        val dur = slot.player.duration
+        val safeTarget = if (dur != androidx.media3.common.C.TIME_UNSET && dur > 0L) {
+            pos.toLong().coerceIn(0L, dur)
+        } else {
+            pos.toLong().coerceAtLeast(0L)
+        }
+
+        seekJob?.cancel()
+        if (!isRapidRepeat) {
+            try {
+                if (slot.player.playbackState != Player.STATE_IDLE) {
+                    slot.player.seekTo(safeTarget)
+                }
+            } catch (e: Exception) {
+                Log.w("MusicService", "seekTo failed", e)
+            }
+            updatePlaybackState()
+        } else {
+            // Rapid repeated seeks (e.g. scrubbing or tapping lyrics repeatedly) are coalesced
+            // briefly so DefaultAudioSink isn't flushed back-to-back mid-drain, which can stall
+            // the audio renderer while the UI still shows playing.
+            seekJob = serviceScope.launch {
+                delay(SEEK_COALESCE_MS)
+                val currentSlot = primarySlot
+                if (currentSlot !== slot) return@launch
+                try {
+                    if (currentSlot.player.playbackState != Player.STATE_IDLE) {
+                        currentSlot.noteSeek()
+                        lastSeekAtMs = SystemClock.elapsedRealtime()
+                        currentSlot.player.seekTo(safeTarget)
+                    }
+                } catch (e: Exception) {
+                    Log.w("MusicService", "deferred seekTo failed", e)
+                }
+                updatePlaybackState()
+            }
+        }
     }
 
     /** Seeks to position 0 without resuming playback. Called when queue ends naturally. */
     fun resetPlayerProgress() {
         try {
+            primarySlot?.noteSeek()
             primarySlot?.player?.pause()
             primarySlot?.player?.seekTo(0)
         } catch (e: Exception) { /* ignore invalid state */ }
@@ -1505,6 +1557,7 @@ class MusicService : MediaBrowserServiceCompat() {
     fun restorePlayback(song: Song, positionMs: Long, andPlay: Boolean) {
         isShuttingDown = false
         isCrossfading = false
+        seekJob?.cancel()
         cancelSleepFade()
         sleepVolumeNeedsRestore = false
         PlaybackManager.getInstance(applicationContext).isTransitioning = false
@@ -1537,7 +1590,6 @@ class MusicService : MediaBrowserServiceCompat() {
 
         try {
             slot.player.addListener(primaryPlayerListener)
-            PlaybackLog.log("media format=${song.format} bitrate=${song.bitrate}")
             slot.setMedia(song.uri)
             slot.player.playWhenReady = andPlay
         } catch (e: Exception) {
@@ -1550,7 +1602,12 @@ class MusicService : MediaBrowserServiceCompat() {
             try { slot.release() } catch (_: Exception) {}
             primarySlot = null
             PlaybackManager.getInstance(applicationContext).playNextFromService(true, startPlayback = andPlay, songFailed = true)
+            return
         }
+
+        // Restart crossfade/automix monitor (it was cancelled above and previously never restarted
+        // after a stall rebuild or session restore).
+        startCrossfadeMonitor()
     }
 
 
@@ -2075,10 +2132,10 @@ class MusicService : MediaBrowserServiceCompat() {
 
         serviceScope.launch {
             val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
-            val componentName = ComponentName(applicationContext, WardioWidgetProvider::class.java)
-            val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
+            val regularIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, WardioWidgetProvider::class.java))
+            val squareIds = appWidgetManager.getAppWidgetIds(ComponentName(applicationContext, WardioSquareWidgetProvider::class.java))
 
-            if (appWidgetIds.isEmpty()) return@launch
+            if (regularIds.isEmpty() && squareIds.isEmpty()) return@launch
 
             // Load and publish the cover once per song. WidgetStyle remembers songs that have no
             // cover, so they are no longer looked up again on every 1s tick.
@@ -2089,10 +2146,14 @@ class MusicService : MediaBrowserServiceCompat() {
             }
             val coverArt = if (song != null && WidgetStyle.cachedSongId == song.id) WidgetStyle.cachedArt else null
 
-            for (appWidgetId in appWidgetIds) {
+            val targets = regularIds.map { it to false } + squareIds.map { it to true }
+            for ((appWidgetId, isSquare) in targets) {
                 // Which layout this widget uses (full / tall / one row) depends on the size the user
-                // gave it; WidgetStyle.apply below sets what that layout shows at this size.
-                val size = WidgetStyle.sizeOf(appWidgetManager.getAppWidgetOptions(appWidgetId))
+                // gave it, unless it is the dedicated 2x2 square widget.
+                val size = WidgetStyle.sizeOf(
+                    appWidgetManager.getAppWidgetOptions(appWidgetId),
+                    forceMode = if (isSquare) com.mwmods.wardio.tools.WidgetMode.TALL else null
+                )
                 val views = RemoteViews(packageName, size.mode.layoutRes)
 
                 if (song != null) {

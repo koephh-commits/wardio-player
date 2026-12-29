@@ -56,8 +56,13 @@ enum class WidgetMode(@LayoutRes val layoutRes: Int) {
  * [portraitHeightDp] is OPTION_APPWIDGET_MAX_HEIGHT: the height the widget really has on a portrait
  * home screen. Only the output badge of the one-row layout uses it.
  */
-class WidgetSize(val widthDp: Int, val heightDp: Int, private val portraitHeightDp: Int = heightDp) {
-    val mode: WidgetMode = when {
+class WidgetSize(
+    val widthDp: Int,
+    val heightDp: Int,
+    private val portraitHeightDp: Int = heightDp,
+    forceMode: WidgetMode? = null
+) {
+    val mode: WidgetMode = forceMode ?: when {
         heightDp in 1..ROW_MAX_HEIGHT_DP -> WidgetMode.ROW
         widthDp in 1 until FULL_MIN_WIDTH_DP -> WidgetMode.TALL
         else -> WidgetMode.FULL
@@ -487,13 +492,14 @@ object WidgetStyle {
     private const val BG_OUT_W = 480
 
     /** Size of the widget [options] belong to (the Bundle from AppWidgetManager.getAppWidgetOptions). */
-    fun sizeOf(options: Bundle?): WidgetSize {
+    fun sizeOf(options: Bundle?, forceMode: WidgetMode? = null): WidgetSize {
         val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ?: 0
         val maxHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
         return WidgetSize(
             options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0,
             minHeight,
-            maxOf(minHeight, maxHeight)
+            maxOf(minHeight, maxHeight),
+            forceMode = forceMode
         )
     }
 
@@ -540,10 +546,13 @@ object WidgetStyle {
         publish(-1L, null, null, null)
     }
 
-    /** Asks the widget provider to redraw every placed widget now. */
+    /** Asks both widget providers (standard and 2x2 square) to redraw every placed widget now. */
     fun requestRefresh(context: Context) {
         context.sendBroadcast(
             Intent(context, WardioWidgetProvider::class.java).setAction("com.mwmods.wardio.WIDGET_UPDATE")
+        )
+        context.sendBroadcast(
+            Intent(context, WardioSquareWidgetProvider::class.java).setAction("com.mwmods.wardio.WIDGET_UPDATE")
         )
     }
 

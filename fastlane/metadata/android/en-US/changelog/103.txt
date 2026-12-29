@@ -1,2 +1,5 @@
-- Fix: audio stutter when leaving / reopening the app or turning the screen off and on (seen on Redmi 17, worst with OGG files): the playback log showed the audio thread being fed up to 760 ms late, longer than the old 500 ms audio buffer; the buffer is now 1.5 s. Bass, spatial, reverb and speed/pitch changes are heard slightly later because of it
-- The playback log now records each song's format and bitrate
+- Improved Bass Boost (tighter 105 Hz low shelf, 62 Hz punch bell, smoother tanh virtual bass harmonics, cleaner limiter, less volume drop)
+- Improved Spatial Audio (real 0.26 ms Bauer ITD crossfeed, balanced widening, dual-tap mono-compatible pseudo-stereo, band-limited early reflections)
+- Improved Pitch control with semitone readout, snap-to-1.00x, quick semitone chips, and fixed 432Hz chip state sync
+- Fixed audio stalling during repeated seeking (seek coalescing, safe clamping, and underrun grace window)
+- Fixed Dynamics preset thread visibility (@Volatile) and restored crossfade/automix monitoring after stall recovery

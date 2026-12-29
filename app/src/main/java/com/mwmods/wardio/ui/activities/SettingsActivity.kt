@@ -618,13 +618,15 @@ fun SettingsPreferenceItem(
 
 @Composable
 fun BackupWarningCard(onDismiss: () -> Unit) {
+    val containerColor = MaterialTheme.colorScheme.errorContainer
+    val contentColor = MaterialTheme.colorScheme.onErrorContainer
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         shape = RoundedCornerShape(24.dp),
-        color = Color(0xFFFDE8E8), // Beautiful soft red background (pastel red)
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF8B4B4))
+        color = containerColor.copy(alpha = 0.85f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, contentColor.copy(alpha = 0.18f))
     ) {
         Row(
             modifier = Modifier
@@ -635,7 +637,7 @@ fun BackupWarningCard(onDismiss: () -> Unit) {
             Icon(
                 imageVector = Icons.Default.Info,
                 contentDescription = null,
-                tint = Color(0xFF9B1C1C), // Stronger red for icon
+                tint = contentColor,
                 modifier = Modifier.size(24.dp)
             )
             
@@ -646,13 +648,13 @@ fun BackupWarningCard(onDismiss: () -> Unit) {
                     text = stringResource(com.mwmods.wardio.R.string.backup_warning_title),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color(0xFF9B1C1C) // Nice contrast text color
+                    color = contentColor
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = stringResource(com.mwmods.wardio.R.string.backup_warning_desc),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF9B1C1C).copy(alpha = 0.85f)
+                    color = contentColor.copy(alpha = 0.85f)
                 )
             }
             
@@ -663,12 +665,12 @@ fun BackupWarningCard(onDismiss: () -> Unit) {
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFFBD5D5)) // Slightly darker soft red for button background
+                    .background(contentColor.copy(alpha = 0.12f))
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = stringResource(R.string.cd_close),
-                    tint = Color(0xFF9B1C1C),
+                    tint = contentColor,
                     modifier = Modifier.size(16.dp)
                 )
             }

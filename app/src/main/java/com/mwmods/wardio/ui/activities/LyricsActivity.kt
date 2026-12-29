@@ -96,11 +96,13 @@ class LyricsActivity : AppCompatActivity() {
             }
             val useCustomColors = settingsManager.useCustomColors
             val customColorPalette = settingsManager.customColorPalette
+            val useAmoledPitchBlack = settingsManager.useAmoledPitchBlack
 
             WardioTheme(
                 darkTheme = targetDarkTheme,
                 useCustomColors = useCustomColors,
-                customColorPalette = customColorPalette
+                customColorPalette = customColorPalette,
+                useAmoledPitchBlack = useAmoledPitchBlack
             ) {
                 LyricsScreen(onBack = { finish() }, isDarkTheme = targetDarkTheme)
             }
@@ -113,7 +115,11 @@ class LyricsActivity : AppCompatActivity() {
 fun LyricsScreen(onBack: () -> Unit, isDarkTheme: Boolean = false) {
     val context = LocalContext.current
     val playbackManager = remember { PlaybackManager.getInstance(context) }
-    val song = playbackManager.currentSong ?: return
+    val song = playbackManager.currentSong
+    if (song == null) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
     val rawLyrics = playbackManager.currentLyrics
     
     // Auto-close if lyrics are missing for too long after song change

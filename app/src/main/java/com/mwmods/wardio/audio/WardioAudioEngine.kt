@@ -64,11 +64,9 @@ class WardioPlayerSlot(context: Context) {
                     // the DSP chain (running on ExoPlayer's playback thread) and the hardware. When
                     // the app leaves the foreground (Home button) Android moves the process to a
                     // lower scheduling group and the playback thread can be starved for a few
-                    // hundred ms, which is heard as crackling / stutter. The playback log of build
-                    // 3.3.58 on a Redmi 17 showed feed gaps of 415-758 ms (sinceLastFeedMs) at every
-                    // app open / exit, longer than the old 500 ms buffer, so the floor is now 1.5 s.
-                    // Trade-off: sliders that act inside the processor chain (bass, spatial, reverb,
-                    // balance) and speed / pitch changes are heard up to ~1.5 s later.
+                    // hundred ms, which is heard as crackling / stutter. A 500 ms floor rides that
+                    // out. Trade-off: sliders that act inside the processor chain (bass, spatial,
+                    // reverb, balance) are heard ~250 ms later than before.
                     .setAudioTrackBufferSizeProvider(
                         DefaultAudioTrackBufferSizeProvider.Builder()
                             .setMinPcmBufferDurationUs(PCM_MIN_BUFFER_US)
@@ -216,11 +214,15 @@ class WardioPlayerSlot(context: Context) {
     fun tailSilenceMs(): Long = tailSilenceProcessor.silentMs
 
     fun setSpeedAndPitch(speed: Float, pitch: Float) {
+        val safeSpeed = if (speed.isFinite()) speed.coerceIn(0.5f, 2.0f) else 1.0f
+        val safePitch = if (pitch.isFinite()) pitch.coerceIn(0.5f, 2.0f) else 1.0f
         // Every change of PlaybackParameters makes DefaultAudioSink drain and reconfigure the
-        // whole processor chain on a live stream, so never re-apply identical values.
+        // whole processor chain on a live stream, so never re-apply identical (or jittery) values.
         val current = player.playbackParameters
-        if (current.speed == speed && current.pitch == pitch) return
-        player.playbackParameters = PlaybackParameters(speed, pitch)
+        if (kotlin.math.abs(current.speed - safeSpeed) < 0.0005f &&
+            kotlin.math.abs(current.pitch - safePitch) < 0.0005f
+        ) return
+        player.playbackParameters = PlaybackParameters(safeSpeed, safePitch)
     }
 
     // ---- Underrun tracking -------------------------------------------------------------
@@ -236,11 +238,31 @@ class WardioPlayerSlot(context: Context) {
     private var underrunSinceLog = 0
 
     @Volatile
+    private var seekGraceUntilMs = 0L
+
+    @Volatile
     var lastStormAtMs = 0L
         private set
 
+    /** Call whenever a seek starts so the normal AudioTrack flush underruns aren't misread as a storm. */
+    fun noteSeek() {
+        val now = SystemClock.elapsedRealtime()
+        seekGraceUntilMs = now + SEEK_UNDERRUN_GRACE_MS
+        underrunWindowStartMs = now
+        underrunWindowCount = 0
+        lastStormAtMs = 0L
+    }
+
     private fun noteUnderrun(bufferMs: Long, sinceFeedMs: Long) {
         val now = SystemClock.elapsedRealtime()
+        // Repeated seeks naturally flush the 500 ms AudioTrack buffer and trigger underrun
+        // callbacks; ignore them during the grace window so the watchdog doesn't needlessly
+        // tear down and rebuild the player mid-scrub.
+        if (now < seekGraceUntilMs) {
+            underrunWindowStartMs = now
+            underrunWindowCount = 0
+            return
+        }
         if (now - underrunWindowStartMs > UNDERRUN_WINDOW_MS) {
             underrunWindowStartMs = now
             underrunWindowCount = 0
@@ -265,13 +287,14 @@ class WardioPlayerSlot(context: Context) {
 
     private companion object {
         // AudioTrack buffer bounds (microseconds); see buildAudioSink above.
-        const val PCM_MIN_BUFFER_US = 1_500_000
-        const val PCM_MAX_BUFFER_US = 2_000_000
+        const val PCM_MIN_BUFFER_US = 500_000
+        const val PCM_MAX_BUFFER_US = 1_000_000
         const val UNDERRUN_WINDOW_MS = 600L
         const val STORM_MIN_EVENTS = 10
         const val STORM_MIN_SPAN_MS = 350L
         const val STORM_LOG_GAP_MS = 1500L
         const val UNDERRUN_LOG_GAP_MS = 500L
+        const val SEEK_UNDERRUN_GRACE_MS = 1200L
     }
 
     init {

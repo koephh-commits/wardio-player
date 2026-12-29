@@ -2119,21 +2119,27 @@ class PlaybackManager private constructor(private val context: Context) {
     }
 
     fun updatePlaybackSpeed(speed: Float) {
-        playbackSpeed = speed
-        settings.playbackSpeed = speed
-        musicService?.setPlaybackParams(speed, playbackPitch)
+        val safe = if (speed.isFinite()) speed.coerceIn(0.5f, 2.0f) else 1.0f
+        playbackSpeed = safe
+        settings.playbackSpeed = safe
+        musicService?.setPlaybackParams(safe, playbackPitch)
     }
 
     fun updatePitch(pitch: Float) {
-        playbackPitch = pitch
-        settings.playbackPitch = pitch
-        musicService?.setPlaybackParams(playbackSpeed, pitch)
+        val raw = if (pitch.isFinite()) pitch.coerceIn(0.5f, 2.0f) else 1.0f
+        val safe = if (kotlin.math.abs(raw - 1.0f) < 0.002f) 1.0f else raw
+        playbackPitch = safe
+        settings.playbackPitch = safe
+        val tuning432 = kotlin.math.abs(safe - (432f / 440f)) < 0.002f
+        if (isTuning432 != tuning432) {
+            isTuning432 = tuning432
+            settings.isTuning432 = tuning432
+        }
+        musicService?.setPlaybackParams(playbackSpeed, safe)
     }
 
     fun toggleTuning432() {
-        isTuning432 = !isTuning432
-        settings.isTuning432 = isTuning432
-        val target = if (isTuning432) 432f / 440f else 1.0f
+        val target = if (!isTuning432) 432f / 440f else 1.0f
         updatePitch(target)
     }
 

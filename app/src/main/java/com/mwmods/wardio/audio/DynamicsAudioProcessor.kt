@@ -64,6 +64,7 @@ class DynamicsAudioProcessor : BaseAudioProcessor() {
 
     @Volatile
     private var preset: Int = 0
+    @Volatile
     private var activeParams: Params? = null
 
     private var sampleRate: Int = 44100

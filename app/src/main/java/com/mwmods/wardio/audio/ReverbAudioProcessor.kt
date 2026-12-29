@@ -10,7 +10,12 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * A single reverb engine with two interchangeable sound sources, controlled the exact same way:
@@ -90,16 +95,26 @@ class ReverbAudioProcessor(
     companion object {
         private const val TAG = "ReverbAudioProcessor"
 
+        const val ELECTRONIC_ECHO_PRESET = 8
+        const val MIN_ECHO_DELAY_MS = 110f
+        const val MAX_ECHO_DELAY_MS = 430f
+
+        /** Maps the 0..100ms pre-delay slider into a musical stereo echo delay time when Electronic Echo is active. */
+        fun echoDelayMsForPreDelay(preDelayMs: Float): Float {
+            val t = (preDelayMs / MAX_PRE_DELAY_MS).coerceIn(0f, 1f)
+            return MIN_ECHO_DELAY_MS + t * (MAX_ECHO_DELAY_MS - MIN_ECHO_DELAY_MS)
+        }
+
         private val PRESETS = mapOf(
             0 to null, // None / Off
-            1 to RoomParams(decayMs = 600, combFeedback = 0.65f, wetLevel = 0.20f, damping = 0.35f, preDelayMs = 8f, lowDamping = 0.05f, stereoWidth = 1.0f, earlyReflectionsLevel = 0.22f),    // Small Room
-            2 to RoomParams(decayMs = 1100, combFeedback = 0.74f, wetLevel = 0.24f, damping = 0.30f, preDelayMs = 14f, lowDamping = 0.06f, stereoWidth = 1.05f, earlyReflectionsLevel = 0.25f),  // Medium Room
-            3 to RoomParams(decayMs = 1700, combFeedback = 0.81f, wetLevel = 0.28f, damping = 0.24f, preDelayMs = 22f, lowDamping = 0.08f, stereoWidth = 1.10f, earlyReflectionsLevel = 0.28f),   // Large Room
-            4 to RoomParams(decayMs = 2500, combFeedback = 0.85f, wetLevel = 0.30f, damping = 0.20f, preDelayMs = 30f, lowDamping = 0.10f, stereoWidth = 1.15f, earlyReflectionsLevel = 0.30f),  // Medium Hall
-            5 to RoomParams(decayMs = 3800, combFeedback = 0.89f, wetLevel = 0.32f, damping = 0.16f, preDelayMs = 42f, lowDamping = 0.12f, stereoWidth = 1.20f, earlyReflectionsLevel = 0.32f),   // Large Hall
-            6 to RoomParams(decayMs = 1600, combFeedback = 0.79f, wetLevel = 0.28f, damping = 0.12f, preDelayMs = 5f, lowDamping = 0.02f, stereoWidth = 1.25f, earlyReflectionsLevel = 0.18f),   // Plate
-            7 to RoomParams(decayMs = 5000, combFeedback = 0.92f, wetLevel = 0.34f, damping = 0.14f, preDelayMs = 55f, lowDamping = 0.14f, stereoWidth = 1.30f, earlyReflectionsLevel = 0.35f),   // Cathedral
-            8 to RoomParams(decayMs = 2200, combFeedback = 0.76f, wetLevel = 0.35f, damping = 0.10f, preDelayMs = 90f, lowDamping = 0.04f, stereoWidth = 1.40f, earlyReflectionsLevel = 0.40f),   // Electronic Echo
+            1 to RoomParams(decayMs = 550, combFeedback = 0.68f, wetLevel = 0.22f, damping = 0.36f, preDelayMs = 8f, lowDamping = 0.14f, stereoWidth = 1.0f, earlyReflectionsLevel = 0.24f),    // Small Room
+            2 to RoomParams(decayMs = 1050, combFeedback = 0.76f, wetLevel = 0.25f, damping = 0.30f, preDelayMs = 14f, lowDamping = 0.16f, stereoWidth = 1.08f, earlyReflectionsLevel = 0.26f),  // Medium Room
+            3 to RoomParams(decayMs = 1650, combFeedback = 0.82f, wetLevel = 0.28f, damping = 0.24f, preDelayMs = 22f, lowDamping = 0.18f, stereoWidth = 1.14f, earlyReflectionsLevel = 0.28f),   // Large Room
+            4 to RoomParams(decayMs = 2400, combFeedback = 0.86f, wetLevel = 0.30f, damping = 0.20f, preDelayMs = 30f, lowDamping = 0.20f, stereoWidth = 1.20f, earlyReflectionsLevel = 0.30f),  // Medium Hall
+            5 to RoomParams(decayMs = 3600, combFeedback = 0.90f, wetLevel = 0.32f, damping = 0.18f, preDelayMs = 42f, lowDamping = 0.22f, stereoWidth = 1.25f, earlyReflectionsLevel = 0.32f),   // Large Hall
+            6 to RoomParams(decayMs = 1800, combFeedback = 0.84f, wetLevel = 0.28f, damping = 0.12f, preDelayMs = 6f, lowDamping = 0.12f, stereoWidth = 1.32f, earlyReflectionsLevel = 0.18f),   // Plate
+            7 to RoomParams(decayMs = 5200, combFeedback = 0.93f, wetLevel = 0.34f, damping = 0.16f, preDelayMs = 55f, lowDamping = 0.24f, stereoWidth = 1.36f, earlyReflectionsLevel = 0.34f),   // Cathedral
+            8 to RoomParams(decayMs = 2400, combFeedback = 0.82f, wetLevel = 0.36f, damping = 0.28f, preDelayMs = 68f, lowDamping = 0.24f, stereoWidth = 1.35f, earlyReflectionsLevel = 0.30f),   // Electronic Echo (Stereo Ping-Pong + Shimmer Wash)
         )
 
         val presetNames = listOf(
@@ -202,9 +217,34 @@ class ReverbAudioProcessor(
         }
     }
 
-    private class AllPass(size: Int) {
-        val buffer = FloatArray(size)
+    private class AllPass(
+        private val nominalSize: Int,
+        private val modDepthSamples: Float,
+        private val modStepRad: Float,
+        initialPhaseRad: Float,
+    ) {
+        private val maxOffset = modDepthSamples.toInt() + 2
+        val buffer = FloatArray(nominalSize + maxOffset * 2 + 4)
         var index = 0
+        private var phase = initialPhaseRad
+
+        fun process(input: Float): Float {
+            phase += modStepRad
+            if (phase >= TWO_PI) phase -= TWO_PI
+            val delay = (nominalSize + sin(phase) * modDepthSamples).coerceIn(2f, (buffer.size - 3).toFloat())
+            val whole = delay.toInt()
+            val frac = delay - whole
+            var r0 = index - whole
+            if (r0 < 0) r0 += buffer.size
+            var r1 = r0 - 1
+            if (r1 < 0) r1 += buffer.size
+            val bufOut = buffer[r0] * (1f - frac) + buffer[r1] * frac
+
+            val apOut = -ALLPASS_GAIN * input + bufOut
+            buffer[index] = sane(input + bufOut * ALLPASS_GAIN)
+            index = if (index + 1 == buffer.size) 0 else index + 1
+            return apOut
+        }
 
         fun clear() {
             buffer.fill(0f)
@@ -212,50 +252,38 @@ class ReverbAudioProcessor(
         }
     }
 
-    /** Multi-tap early reflection delay line simulating discrete room boundary scattering. */
-    private class EarlyReflections(sampleRate: Int) {
-        private val bufferSize = ((0.120f) * sampleRate).toInt().coerceAtLeast(64)
+    /** Multi-tap early reflection delay line simulating discrete room boundary scattering scaled by room size. */
+    private class EarlyReflections(private val sampleRate: Int) {
+        private val bufferSize = ((0.180f) * sampleRate).toInt().coerceAtLeast(128)
         private val bufferL = FloatArray(bufferSize)
         private val bufferR = FloatArray(bufferSize)
         private var writeIndex = 0
 
-        private val tapSamplesL = intArrayOf(
-            ((0.0093f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0215f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0347f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0489f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0632f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0814f) * sampleRate).toInt().coerceAtLeast(1)
-        )
-        private val tapSamplesR = intArrayOf(
-            ((0.0124f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0258f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0392f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0536f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0691f) * sampleRate).toInt().coerceAtLeast(1),
-            ((0.0872f) * sampleRate).toInt().coerceAtLeast(1)
-        )
-
+        private val baseTapSecondsL = floatArrayOf(0.0093f, 0.0215f, 0.0347f, 0.0489f, 0.0632f, 0.0814f)
+        private val baseTapSecondsR = floatArrayOf(0.0124f, 0.0258f, 0.0392f, 0.0536f, 0.0691f, 0.0872f)
         private val tapGainsL = floatArrayOf(0.65f, -0.45f, 0.35f, -0.25f, 0.20f, -0.15f)
         private val tapGainsR = floatArrayOf(0.60f, 0.45f, -0.35f, 0.30f, -0.22f, 0.16f)
+        private val maxTap = bufferSize - 2
 
-        // Results of the last process() call. Plain fields instead of a returned Pair: a Pair of
-        // boxed Floats per frame was ~130k short-lived objects per second on the audio thread.
+        // Results of the last process() call (plain fields avoid per-frame Pair boxing on audio thread).
         var outL = 0f
             private set
         var outR = 0f
             private set
 
-        fun process(inL: Float, inR: Float) {
+        fun process(inL: Float, inR: Float, roomScale: Float) {
             bufferL[writeIndex] = inL
             bufferR[writeIndex] = inR
 
             var oL = 0f
             var oR = 0f
-            for (i in tapSamplesL.indices) {
-                var readL = writeIndex - tapSamplesL[i]
+            val scale = roomScale.coerceIn(0.55f, 1.45f) * sampleRate
+            for (i in baseTapSecondsL.indices) {
+                val tapL = (baseTapSecondsL[i] * scale).toInt().coerceIn(1, maxTap)
+                val tapR = (baseTapSecondsR[i] * scale).toInt().coerceIn(1, maxTap)
+                var readL = writeIndex - tapL
                 if (readL < 0) readL += bufferSize
-                var readR = writeIndex - tapSamplesR[i]
+                var readR = writeIndex - tapR
                 if (readR < 0) readR += bufferSize
 
                 val l = bufferL[readL]
@@ -274,6 +302,107 @@ class ReverbAudioProcessor(
             bufferL.fill(0f)
             bufferR.fill(0f)
             writeIndex = 0
+            outL = 0f
+            outR = 0f
+        }
+    }
+
+    /**
+     * Warm stereo ping-pong echo delay line for the Electronic Echo preset (8).
+     * Includes interpolated delay slewing (click-free slider drags), subtle analog drift LFO,
+     * low/high feedback damping, and soft tape-style saturation so repeats stay musical.
+     */
+    private class StereoEchoLine(private val sampleRate: Int) {
+        private val maxSamples = ((MAX_ECHO_DELAY_MS / 1000f) * sampleRate).toInt() + 16
+        private val bufL = FloatArray(maxSamples)
+        private val bufR = FloatArray(maxSamples)
+        private var writeIndex = 0
+        private var currentDelay = ((echoDelayMsForPreDelay(68f) / 1000f) * sampleRate)
+        private var lpL = 0f
+        private var lpR = 0f
+        private var hpStateL = 0f
+        private var hpPrevL = 0f
+        private var hpStateR = 0f
+        private var hpPrevR = 0f
+        private var driftPhase = 0f
+        private val driftStep = (TWO_PI * 0.27f) / sampleRate
+        private val driftDepth = 0.00022f * sampleRate // subtle ±0.22ms tape warmth
+
+        var outL = 0f
+            private set
+        var outR = 0f
+            private set
+
+        fun process(
+            inL: Float,
+            inR: Float,
+            targetDelaySamples: Float,
+            feedback: Float,
+            dampLp: Float,
+            hpCoeff: Float,
+            pingPong: Float,
+        ) {
+            val target = targetDelaySamples.coerceIn(16f, (maxSamples - 8).toFloat())
+            currentDelay += (target - currentDelay) * 0.0012f
+
+            driftPhase += driftStep
+            if (driftPhase >= TWO_PI) driftPhase -= TWO_PI
+            val mod = sin(driftPhase) * driftDepth
+
+            val delayL = (currentDelay + mod).coerceIn(8f, (maxSamples - 4).toFloat())
+            val delayR = (currentDelay - mod).coerceIn(8f, (maxSamples - 4).toFloat())
+
+            val rawL = readInterp(bufL, delayL)
+            val rawR = readInterp(bufR, delayR)
+
+            // Damping + high-pass inside the feedback loop gives clean, warm fading repeats.
+            lpL = sane(rawL * (1f - dampLp) + lpL * dampLp)
+            lpR = sane(rawR * (1f - dampLp) + lpR * dampLp)
+            val hpL = sane(hpCoeff * (hpStateL + lpL - hpPrevL))
+            hpPrevL = lpL
+            hpStateL = hpL
+            val hpR = sane(hpCoeff * (hpStateR + lpR - hpPrevR))
+            hpPrevR = lpR
+            hpStateR = hpR
+
+            val satL = softFbClip(hpL * feedback)
+            val satR = softFbClip(hpR * feedback)
+
+            val pp = pingPong.coerceIn(0f, 1f)
+            val monoIn = (inL + inR) * 0.5f
+            val seedL = inL * (1f - pp) + monoIn * pp
+            val seedR = inR * (1f - pp)
+
+            bufL[writeIndex] = sane(seedL + satL * (1f - pp) + satR * pp)
+            bufR[writeIndex] = sane(seedR + satR * (1f - pp) + satL * pp)
+
+            writeIndex++
+            if (writeIndex == maxSamples) writeIndex = 0
+            outL = rawL
+            outR = rawR
+        }
+
+        private fun readInterp(buf: FloatArray, delay: Float): Float {
+            val whole = delay.toInt()
+            val frac = delay - whole
+            var i0 = writeIndex - whole
+            if (i0 < 0) i0 += buf.size
+            var i1 = i0 - 1
+            if (i1 < 0) i1 += buf.size
+            return buf[i0] * (1f - frac) + buf[i1] * frac
+        }
+
+        fun clear(delaySamples: Float) {
+            bufL.fill(0f)
+            bufR.fill(0f)
+            writeIndex = 0
+            currentDelay = delaySamples.coerceIn(16f, (maxSamples - 8).toFloat())
+            lpL = 0f
+            lpR = 0f
+            hpStateL = 0f
+            hpPrevL = 0f
+            hpStateR = 0f
+            hpPrevR = 0f
             outL = 0f
             outR = 0f
         }
@@ -321,7 +450,7 @@ class ReverbAudioProcessor(
         }
     }
 
-    /** The complete algorithmic reverb for one sample rate / channel count. */
+    /** The complete algorithmic reverb & stereo echo engine for one sample rate / channel count. */
     private class AlgoState(val sampleRate: Int, val channelCount: Int) {
         val combs: Array<Array<Comb>> = Array(channelCount) { channelIndex ->
             Array(COMB_DELAYS_MS.size) { i ->
@@ -330,32 +459,67 @@ class ReverbAudioProcessor(
                 Comb(nearestPrime(targetSamples))
             }
         }
+        // Per-comb delay times in seconds (used to compute true uniform RT60 feedback per comb).
+        private val combDelaySeconds: Array<FloatArray> = Array(channelCount) { ch ->
+            FloatArray(COMB_DELAYS_MS.size) { i -> combs[ch][i].buffer.size.toFloat() / sampleRate }
+        }
+        // Live per-comb RT60 feedback gains, updated whenever decayMs changes (no per-sample pow()).
+        private val combGains: Array<FloatArray> = Array(channelCount) {
+            FloatArray(COMB_DELAYS_MS.size) { 0.7f }
+        }
+        private var cachedDecayMs = -1
+        private var cachedPresetBias = -1f
+
         val allPass: Array<Array<AllPass>> = Array(channelCount) { channelIndex ->
             Array(ALLPASS_DELAYS_MS.size) { i ->
                 val detune = if (channelIndex == 0) 1.0f else 1.041f
                 val targetSamples = ((ALLPASS_DELAYS_MS[i] * detune / 1000f) * sampleRate).roundToInt()
-                AllPass(nearestPrime(targetSamples))
+                val modDepth = ALLPASS_MOD_MS[i] * 0.001f * sampleRate
+                val modRateHz = ALLPASS_MOD_HZ[i] * (if (channelIndex == 0) 1.0f else 1.13f)
+                val initialPhase = (channelIndex * 1.7f + i * 1.1f)
+                AllPass(nearestPrime(targetSamples), modDepth, (TWO_PI * modRateHz) / sampleRate, initialPhase)
             }
         }
         val preDelay: Array<PreDelayLine> = Array(channelCount) {
             PreDelayLine(((MAX_PRE_DELAY_MS / 1000f) * sampleRate).toInt() + 2)
         }
         val early = EarlyReflections(sampleRate)
+        val echo = StereoEchoLine(sampleRate)
         private val invCombCount = 1f / COMB_DELAYS_MS.size
 
+        /** Recomputes per-comb RT60 feedback gains: g_i = 10^(-3 * T_i / RT60) so all combs decay evenly. */
+        fun updateDecayGains(decayMs: Int, presetBias: Float) {
+            if (decayMs == cachedDecayMs && presetBias == cachedPresetBias) return
+            cachedDecayMs = decayMs
+            cachedPresetBias = presetBias
+            val rt60Sec = (decayMs / 1000f).coerceIn(0.18f, 6.5f)
+            for (ch in 0 until channelCount) {
+                val delays = combDelaySeconds[ch]
+                val gains = combGains[ch]
+                for (i in delays.indices) {
+                    val base = 10.0.pow((-3.0 * delays[i]) / rt60Sec).toFloat()
+                    gains[i] = (base * presetBias).coerceIn(0f, 0.96f)
+                }
+            }
+        }
+
         /** Silences every buffer, so a reverb that was off never replays an old tail when it is switched on. */
-        fun clear(preDelaySamples: Float) {
+        fun clear(preDelaySamples: Float, echoDelaySamples: Float) {
             for (channel in combs) for (comb in channel) comb.clear()
             for (channel in allPass) for (ap in channel) ap.clear()
             for (line in preDelay) line.clear(preDelaySamples)
             early.clear()
+            echo.clear(echoDelaySamples)
+            cachedDecayMs = -1
         }
 
-        /** One sample through one channel's comb bank + all-pass diffusers. Returns the wet signal. */
-        fun tank(channel: Int, input: Float, feedback: Float, dampLp: Float, hpCoeff: Float): Float {
+        /** One sample through one channel's comb bank + modulated all-pass diffusers. Returns the wet signal. */
+        fun tank(channel: Int, input: Float, fbScale: Float, dampLp: Float, hpCoeff: Float): Float {
             val bank = combs[channel]
+            val gains = combGains[channel]
             var wet = 0f
-            for (comb in bank) {
+            for (i in bank.indices) {
+                val comb = bank[i]
                 val delayed = comb.buffer[comb.index]
                 val lp = sane(delayed * (1f - dampLp) + comb.lowPassState * dampLp)
                 comb.lowPassState = lp
@@ -364,9 +528,8 @@ class ReverbAudioProcessor(
                 comb.highPassPrevIn = lp
                 comb.highPassState = hp
 
-                var fbSample = hp * feedback
-                if (fbSample > 1.5f) fbSample = 1.5f else if (fbSample < -1.5f) fbSample = -1.5f
-                val softFb = fbSample - (fbSample * fbSample * fbSample) / 27f
+                val g = (gains[i] * fbScale).coerceIn(0f, 0.965f)
+                val softFb = softFbClip(hp * g)
 
                 comb.buffer[comb.index] = sane(input + softFb)
                 comb.index = if (comb.index + 1 == comb.buffer.size) 0 else comb.index + 1
@@ -375,11 +538,7 @@ class ReverbAudioProcessor(
             wet *= invCombCount
 
             for (ap in allPass[channel]) {
-                val bufOut = ap.buffer[ap.index]
-                val apOut = -ALLPASS_GAIN * wet + bufOut
-                ap.buffer[ap.index] = sane(wet + bufOut * ALLPASS_GAIN)
-                ap.index = if (ap.index + 1 == ap.buffer.size) 0 else ap.index + 1
-                wet = apOut
+                wet = ap.process(wet)
             }
             return wet
         }
@@ -451,11 +610,15 @@ class ReverbAudioProcessor(
     // Smoothed values (slewed per frame so no setter can ever create a step in the audio).
     private var sAlgoWet = 0f
     private var sIrWet = 0f
-    private var sFeedback = 0f
+    private var sFeedback = 1f
     private var sDamp = 0f
-    private var sHp = 1f
+    private var sHp = 0.995f
     private var sWidth = 1f
     private var sEarly = 0f
+    private var sEchoMix = 0f
+    private var sEchoFb = 0.45f
+    private var sRoomScale = 1f
+    private var lastEchoMode = false
 
     // ---------------------------------------------------------------------------------------
     // Public controls (any thread).
@@ -512,6 +675,8 @@ class ReverbAudioProcessor(
         if (index >= 0) {
             preset = 0
             activeParams = null
+            // Allow retrying a space that previously hit a transient load error.
+            failedKey = -1L
             // Start building (or fetch from the cache) right now so it is ready by the time the
             // audio thread asks for it.
             requestIrEngine(index, irHighQuality, sampleRate)
@@ -524,6 +689,7 @@ class ReverbAudioProcessor(
 
     fun setIrHighQuality(highQuality: Boolean) {
         irHighQuality = highQuality
+        failedKey = -1L
         val index = irSpaceIndex
         if (index >= 0) requestIrEngine(index, highQuality, sampleRate)
     }
@@ -595,7 +761,9 @@ class ReverbAudioProcessor(
         // Nothing heavy happens here any more: the IR kernel comes from the cache (or a
         // background build); the algorithmic banks are created on first use in queueInput.
         val index = irSpaceIndex
-        if (index >= 0 && channelCount == 2) requestIrEngine(index, irHighQuality, sampleRate)
+        if (index >= 0 && (channelCount == 2 || channelCount == 1)) {
+            requestIrEngine(index, irHighQuality, sampleRate)
+        }
         return inputAudioFormat
     }
 
@@ -639,28 +807,35 @@ class ReverbAudioProcessor(
         val fade = fadeScale
 
         // ---- which engines run this call ----
+        val curPreset = preset
         val params = activeParams
-        if (params != null) lastParams = params
+        if (params != null) {
+            lastParams = params
+            lastEchoMode = curPreset == ELECTRONIC_ECHO_PRESET
+        }
         val algoParams = params ?: lastParams          // keep using the last params while fading out
+        val isEchoMode = if (params != null) curPreset == ELECTRONIC_ECHO_PRESET else lastEchoMode
         val algoTarget = if (params != null) params.wetLevel * fade else 0f
         val algoRunning = algoParams != null && (algoTarget > 0f || sAlgoWet > EPS)
 
         val wantSpace = irSpaceIndex
         val wantHq = irHighQuality
+        val irChannelOk = chans == 2 || chans == 1
         adoptPendingIr(wantSpace, wantHq, rate)
         var ir = activeIr
-        val irUsable = ir != null && chans == 2 && wantSpace >= 0 && ir.matches(wantSpace, wantHq, rate)
-        if (wantSpace >= 0 && chans == 2 && !irUsable) requestIrEngine(wantSpace, wantHq, rate)
+        val irUsable = ir != null && irChannelOk && wantSpace >= 0 && ir.matches(wantSpace, wantHq, rate)
+        if (wantSpace >= 0 && irChannelOk && !irUsable) requestIrEngine(wantSpace, wantHq, rate)
         if (wantSpace < 0 && ir != null && sIrWet <= EPS) {
             activeIr = null
             ir = null
         }
         val irTarget = if (irUsable) irWetLevel * fade else 0f
-        val irRunning = ir != null && chans == 2 && (irTarget > 0f || sIrWet > EPS)
+        val irRunning = ir != null && irChannelOk && (irTarget > 0f || sIrWet > EPS)
 
         if (!algoRunning && !irRunning) {
             sAlgoWet = 0f
             sIrWet = 0f
+            sEchoMix = 0f
             algoWasIdle = true
             irWasIdle = true
             return false
@@ -668,12 +843,16 @@ class ReverbAudioProcessor(
 
         // ---- algorithmic engine set-up ----
         var st: AlgoState? = null
-        var feedbackT = 0f
+        var fbScaleT = 1f
         var dampT = 0f
-        var hpT = 1f
+        var hpT = 0.995f
         var widthT = 1f
         var earlyT = 0f
         var preDelayT = 1f
+        var echoDelayT = ((echoDelayMsForPreDelay(68f) / 1000f) * rate)
+        var echoFbT = 0.45f
+        var echoMixT = 0f
+        var roomScaleT = 1f
         if (algoRunning && algoParams != null) {
             val existing = algo
             val state: AlgoState =
@@ -685,22 +864,39 @@ class ReverbAudioProcessor(
                         algoWasIdle = true
                     }
                 }
-            val decayFactor = (algoParams.decayMs / 1600f).coerceIn(0.5f, 2.5f)
-            feedbackT = (algoParams.combFeedback * (0.82f + 0.18f * decayFactor)).coerceIn(0f, 0.96f)
-            dampT = (algoParams.highDamping.coerceIn(0f, 1f) * 0.60f).coerceIn(0f, 0.95f)
-            // Capped below 1.0: at exactly 1.0 this one-pole high-pass has no leak at all and any
-            // rounding error would accumulate as a DC offset inside the feedback loop.
-            hpT = (1f - algoParams.lowDamping.coerceIn(0f, 1f) * 0.35f).coerceIn(0.6f, 0.999f)
+            // Per-comb true RT60 decay gains so all combs decay at the exact same rate across 200..6000ms.
+            val presetBias = (0.94f + algoParams.combFeedback * 0.08f).coerceIn(0.95f, 1.03f)
+            state.updateDecayGains(algoParams.decayMs, presetBias)
+            fbScaleT = 1.0f
+            // Sample-rate-invariant high & low absorption filters.
+            dampT = highDampLpCoeff(algoParams.highDamping, rate)
+            hpT = lowDampHpCoeff(algoParams.lowDamping, rate)
             widthT = algoParams.stereoWidth.coerceIn(0f, 2.0f)
             earlyT = algoParams.earlyReflectionsLevel
-            preDelayT = ((algoParams.preDelayMs / 1000f) * rate).coerceIn(1f, (MAX_PRE_DELAY_MS / 1000f) * rate)
+            // Scale early reflection distances with room size/decay so Small Room vs Cathedral feel distinct.
+            roomScaleT = (0.58f + ((algoParams.decayMs - 200f) / 5800f) * 0.84f).coerceIn(0.55f, 1.45f)
+            // When Electronic Echo is active, the tank gets a short clean pre-delay while the
+            // slider drives the stereo ping-pong echo timing (110ms..430ms).
+            preDelayT = if (isEchoMode) {
+                (0.018f * rate).coerceIn(1f, (MAX_PRE_DELAY_MS / 1000f) * rate)
+            } else {
+                ((algoParams.preDelayMs / 1000f) * rate).coerceIn(1f, (MAX_PRE_DELAY_MS / 1000f) * rate)
+            }
+            echoDelayT = (echoDelayMsForPreDelay(algoParams.preDelayMs) / 1000f) * rate
+            val decayNorm = ((algoParams.decayMs - 200f) / 5800f).coerceIn(0f, 1f)
+            echoFbT = (0.26f + decayNorm * 0.56f).coerceIn(0.20f, 0.82f)
+            echoMixT = if (isEchoMode) 1f else 0f
+
             if (algoWasIdle) {
-                state.clear(preDelayT)
-                sFeedback = feedbackT
+                state.clear(preDelayT, echoDelayT)
+                sFeedback = fbScaleT
                 sDamp = dampT
                 sHp = hpT
                 sWidth = widthT
                 sEarly = earlyT
+                sEchoMix = echoMixT
+                sEchoFb = echoFbT
+                sRoomScale = roomScaleT
                 algoWasIdle = false
             }
             st = state
@@ -726,6 +922,9 @@ class ReverbAudioProcessor(
         var hp = sHp
         var width = sWidth
         var early = sEarly
+        var echoMix = sEchoMix
+        var echoFb = sEchoFb
+        var roomScale = sRoomScale
 
         if (chans == 2) {
             for (f in 0 until frames) {
@@ -739,13 +938,16 @@ class ReverbAudioProcessor(
                 var mixR = 0f
 
                 if (st != null) {
-                    fb += (feedbackT - fb) * PARAM_SMOOTH
+                    fb += (fbScaleT - fb) * PARAM_SMOOTH
                     damp += (dampT - damp) * PARAM_SMOOTH
                     hp += (hpT - hp) * PARAM_SMOOTH
                     width += (widthT - width) * PARAM_SMOOTH
                     early += (earlyT - early) * PARAM_SMOOTH
+                    echoFb += (echoFbT - echoFb) * PARAM_SMOOTH
+                    roomScale += (roomScaleT - roomScale) * PARAM_SMOOTH
+                    echoMix = slew(echoMix, echoMixT, rampStep)
 
-                    st.early.process(dryL, dryR)
+                    st.early.process(dryL, dryR, roomScale)
                     val erL = st.early.outL
                     val erR = st.early.outR
 
@@ -753,17 +955,30 @@ class ReverbAudioProcessor(
                     val preR = st.preDelay[1].process(dryR, preDelayT)
 
                     // Early reflections feed the tank subtly for a richer initial diffusion.
-                    val wetL = st.tank(0, preL + erL * 0.12f, fb, damp, hp)
-                    val wetR = st.tank(1, preR + erR * 0.12f, fb, damp, hp)
+                    val tankWetL = st.tank(0, preL + erL * 0.14f, fb, damp, hp)
+                    val tankWetR = st.tank(1, preR + erR * 0.14f, fb, damp, hp)
 
                     // Cross-feed & stereo width.
-                    val crossL = wetL * 0.85f + wetR * 0.15f
-                    val crossR = wetR * 0.85f + wetL * 0.15f
+                    val crossL = tankWetL * 0.84f + tankWetR * 0.16f
+                    val crossR = tankWetR * 0.84f + tankWetL * 0.16f
                     val mid = (crossL + crossR) * 0.5f
                     val side = (crossL - crossR) * 0.5f
 
-                    mixL += (mid + side * width + erL * early) * wetA
-                    mixR += (mid - side * width + erR * early) * wetA
+                    val reverbL = mid + side * width + erL * early
+                    val reverbR = mid - side * width + erR * early
+
+                    if (echoMix > EPS) {
+                        val pingPong = (width * 0.72f).coerceIn(0f, 1f)
+                        st.echo.process(dryL, dryR, echoDelayT, echoFb, damp * 0.90f, hp, pingPong)
+                        // Blend crisp stereo ping-pong echo (dominant) with lush modulated tail wash.
+                        val echoOutL = st.echo.outL * 0.66f + reverbL * 0.44f
+                        val echoOutR = st.echo.outR * 0.66f + reverbR * 0.44f
+                        mixL += (reverbL * (1f - echoMix) + echoOutL * echoMix) * wetA
+                        mixR += (reverbR * (1f - echoMix) + echoOutR * echoMix) * wetA
+                    } else {
+                        mixL += reverbL * wetA
+                        mixR += reverbR * wetA
+                    }
                 }
 
                 if (engine != null) {
@@ -781,23 +996,57 @@ class ReverbAudioProcessor(
                     }
                 }
 
-                var dryGain = 1f - wetA - wetI
-                if (dryGain < 0f) dryGain = 0f
+                // Equal-power dry curve keeps algorithmic reverb punchy at 20-50% wet; IR stays
+                // calibrated linear so recorded hall wet/dry levels remain unchanged.
+                val dryGain = if (wetI > EPS) {
+                    (1f - wetA - wetI).coerceAtLeast(0f)
+                } else {
+                    cos(wetA.coerceIn(0f, 1f) * HALF_PI)
+                }
                 output.putShort(toPcm(dryL * dryGain + mixL))
                 output.putShort(toPcm(dryR * dryGain + mixR))
             }
-        } else if (st != null) {
-            // Mono / multichannel sources: algorithmic reverb, each channel on its own tank.
+        } else {
+            // Mono / multichannel sources.
             for (f in 0 until frames) {
                 wetA = slew(wetA, algoTarget, rampStep)
-                fb += (feedbackT - fb) * PARAM_SMOOTH
+                wetI = slew(wetI, irTarget, rampStep)
+                fb += (fbScaleT - fb) * PARAM_SMOOTH
                 damp += (dampT - damp) * PARAM_SMOOTH
                 hp += (hpT - hp) * PARAM_SMOOTH
+                echoFb += (echoFbT - echoFb) * PARAM_SMOOTH
+                echoMix = slew(echoMix, echoMixT, rampStep)
                 for (c in 0 until chans) {
                     val dry = input.short.toInt() / 32768f
-                    val pre = st.preDelay[c].process(dry, preDelayT)
-                    val wet = st.tank(c, pre, fb, damp, hp)
-                    output.putShort(toPcm(dry * (1f - wetA) + wet * wetA))
+                    var mix = 0f
+                    if (st != null) {
+                        val pre = st.preDelay[c].process(dry, preDelayT)
+                        val tankWet = st.tank(c, pre, fb, damp, hp)
+                        if (chans == 1 && echoMix > EPS) {
+                            st.echo.process(dry, dry, echoDelayT, echoFb, damp * 0.90f, hp, 0f)
+                            val echoOut = st.echo.outL * 0.66f + tankWet * 0.44f
+                            mix += (tankWet * (1f - echoMix) + echoOut * echoMix) * wetA
+                        } else {
+                            mix += tankWet * wetA
+                        }
+                    }
+                    if (engine != null && chans == 1) {
+                        val k = engine.fill
+                        mix += engine.wetL[k] * wetI
+                        engine.inL[k] = dry
+                        engine.inR[k] = 0f
+                        engine.fill = k + 1
+                        if (engine.fill == engine.blockSize) {
+                            engine.conv.processBlock(engine.inL, engine.inR, engine.wetL, engine.wetR)
+                            engine.fill = 0
+                        }
+                    }
+                    val dryGain = if (wetI > EPS) {
+                        (1f - wetA - wetI).coerceAtLeast(0f)
+                    } else {
+                        cos(wetA.coerceIn(0f, 1f) * HALF_PI)
+                    }
+                    output.putShort(toPcm(dry * dryGain + mix))
                 }
             }
         }
@@ -809,6 +1058,9 @@ class ReverbAudioProcessor(
         sHp = hp
         sWidth = width
         sEarly = early
+        sEchoMix = echoMix
+        sEchoFb = echoFb
+        sRoomScale = roomScale
 
         inputBuffer.position(inputBuffer.limit())
         outputBuffer.flip()
@@ -840,11 +1092,16 @@ class ReverbAudioProcessor(
 // File-private DSP helpers and constants.
 // -------------------------------------------------------------------------------------------
 
+private const val TWO_PI = (2.0 * PI).toFloat()
+private const val HALF_PI = (PI * 0.5).toFloat()
+
 // Tuned 8-comb array with prime-distributed delay lengths to eliminate metallic resonance
 private val COMB_DELAYS_MS = floatArrayOf(25.3f, 26.9f, 29.0f, 30.7f, 32.2f, 33.8f, 35.3f, 36.7f)
 
-// 4-stage serial allpass diffusers per channel for silky-smooth diffusion
+// 4-stage serial modulated allpass diffusers per channel for silky-smooth, non-metallic diffusion
 private val ALLPASS_DELAYS_MS = floatArrayOf(12.6f, 10.0f, 7.7f, 5.1f)
+private val ALLPASS_MOD_MS = floatArrayOf(0.42f, 0.34f, 0.28f, 0.22f)
+private val ALLPASS_MOD_HZ = floatArrayOf(0.23f, 0.31f, 0.39f, 0.47f)
 private const val ALLPASS_GAIN = 0.5f
 
 /** Wet level / engine on-off ramps take this long, so switching anything on or off never clicks. */
@@ -862,6 +1119,28 @@ private const val LIMIT_KNEE = 0.89f
 
 /** Flushes denormals (slow on ARM) and NaN to zero. Used inside the feedback loops. */
 private fun sane(v: Float): Float = if (v > 1e-20f || v < -1e-20f) v else 0f
+
+/** Soft cubic saturation inside feedback loops so high decay or hot transients never clip harshly. */
+private fun softFbClip(x: Float): Float {
+    val c = if (x > 1.5f) 1.5f else if (x < -1.5f) -1.5f else x
+    return c - (c * c * c) / 27f
+}
+
+/** Sample-rate-invariant one-pole low-pass damping coefficient (0 = airy ~16kHz, 1 = warm ~1.4kHz). */
+private fun highDampLpCoeff(highDamping: Float, sampleRate: Int): Float {
+    val d = highDamping.coerceIn(0f, 1f)
+    // Exponential sweep from 16000 Hz down to 1400 Hz for natural perceived warmth across the slider.
+    val fc = 16000.0 * (1400.0 / 16000.0).pow(d.toDouble())
+    return exp((-2.0 * PI * fc) / sampleRate.coerceAtLeast(8000)).toFloat().coerceIn(0.02f, 0.88f)
+}
+
+/** Sample-rate-invariant one-pole high-pass coefficient (0 = full bass ~18Hz, 1 = tight ~520Hz). */
+private fun lowDampHpCoeff(lowDamping: Float, sampleRate: Int): Float {
+    val d = lowDamping.coerceIn(0f, 1f)
+    val fc = 18.0 * (520.0 / 18.0).pow(d.toDouble())
+    // Capped below 1.0 so the DC blocker always leaks rounding error out of the feedback loop.
+    return exp((-2.0 * PI * fc) / sampleRate.coerceAtLeast(8000)).toFloat().coerceIn(0.85f, 0.999f)
+}
 
 private fun slew(current: Float, target: Float, step: Float): Float {
     return if (current < target) {
