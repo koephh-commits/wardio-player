@@ -40,24 +40,32 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:padding="12dp">
 
-        <!-- Top row: compact rounded cover art (start) + audio output badge (end) -->
+        <!-- Top row: rounded cover art (start) + audio output badge (end). It takes only the height
+             left over by the text and the buttons, so on a short widget the cover shrinks
+             (up to 52dp) and nothing is pushed out of the card. -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:baselineAligned="false"
             android:gravity="top"
             android:orientation="horizontal">
 
             <FrameLayout
                 android:id="@+id/cover_container"
-                android:layout_width="52dp"
-                android:layout_height="52dp">
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent">
 
                 <ImageView
                     android:id="@+id/widget_cover"
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="match_parent"
+                    android:minWidth="40dp"
+                    android:maxWidth="52dp"
+                    android:maxHeight="52dp"
+                    android:adjustViewBounds="true"
                     android:scaleType="fitCenter"
                     android:src="@drawable/widget_cover_shape"
                     android:importantForAccessibility="no" />
@@ -65,8 +73,11 @@
 
             <ImageView
                 android:id="@+id/widget_cover_shaped"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:maxWidth="52dp"
+                android:maxHeight="52dp"
+                android:adjustViewBounds="true"
                 android:scaleType="fitCenter"
                 android:visibility="gone"
                 android:importantForAccessibility="no" />
@@ -106,12 +117,6 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Flexible spacer gives the card the airy Weather-widget balance -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
         <!-- Focal point: bold song title + artist subtitle -->
         <TextView
             android:id="@+id/widget_title"
@@ -121,8 +126,8 @@
             android:textColor="@android:color/white"
             android:textSize="15sp"
             android:textStyle="bold"
-            android:maxLines="2"
-            android:lineSpacingExtra="1dp"
+            android:layout_marginTop="4dp"
+            android:maxLines="1"
             android:ellipsize="end"
             android:gravity="start" />
 
@@ -143,28 +148,31 @@
             android:id="@+id/widget_controls_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:layoutDirection="ltr"
             android:gravity="center"
             android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/widget_prev"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:background="@drawable/widget_sub_control_circle"
-                android:padding="7dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_prev"
                 android:tint="@android:color/white"
                 android:contentDescription="@string/notification_previous" />
 
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
             <ImageButton
                 android:id="@+id/widget_play_pause"
-                android:layout_width="42dp"
-                android:layout_height="42dp"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="12dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:background="@drawable/widget_control_circle"
                 android:padding="8dp"
                 android:scaleType="fitCenter"
@@ -172,12 +180,17 @@
                 android:tint="@android:color/white"
                 android:contentDescription="@string/cd_play_pause" />
 
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
             <ImageButton
                 android:id="@+id/widget_next"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:background="@drawable/widget_sub_control_circle"
-                android:padding="7dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_next"
                 android:tint="@android:color/white"

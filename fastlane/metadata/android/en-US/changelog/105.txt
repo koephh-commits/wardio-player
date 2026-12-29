@@ -1,0 +1,3 @@
+- Fixed the 2x2 home screen widget: playback buttons are no longer squeezed or cut off on narrow widgets
+- The cover now shrinks on short widgets instead of pushing content out of the card
+- Widget background and cover now match the real widget height on portrait home screens

@@ -91,9 +91,12 @@ class WidgetSize(
         WidgetMode.TALL -> false
     }
 
+    /** A long title may wrap to a second line only when the square layout is tall enough for it. */
+    val titleMaxLines: Int get() = if (mode == WidgetMode.TALL && portraitHeightDp >= TALL_TWO_LINE_MIN_HEIGHT_DP) 2 else 1
+
     // Size used for the aspect ratio of the cover-image background (the widget's default 4x2 when unknown).
     val bgWidthDp: Int get() = if (widthDp > 0) widthDp else 250
-    val bgHeightDp: Int get() = if (heightDp > 0) heightDp else 110
+    val bgHeightDp: Int get() = if (portraitHeightDp > 0) portraitHeightDp else 110
 
     private companion object {
         const val ROW_MAX_HEIGHT_DP = 125      // up to here: one row (title + artist + buttons no longer fit stacked)
@@ -101,6 +104,7 @@ class WidgetSize(
         const val ROW_COVER_MIN_WIDTH_DP = 205 // cover (~54dp) + 3 buttons (~116dp) + padding
         const val ROW_TEXT_MIN_WIDTH_DP = 265  // ... plus ~60dp of text
         const val TALL_ARTIST_MIN_HEIGHT_DP = 150
+        const val TALL_TWO_LINE_MIN_HEIGHT_DP = 200
         const val PREV_MIN_WIDTH_DP = 150      // below this only play / next fit (2 columns on a tight grid)
         const val ROW_OUTPUT_MIN_HEIGHT_DP = 62     // badge (~18dp) + play button (40dp)
         const val ROW_OUTPUT_NAME_MIN_WIDTH_DP = 140 // below this the badge shows its icon only
@@ -630,6 +634,7 @@ object WidgetStyle {
         // these RemoteViews onto the hierarchy it already has: a part hidden at one size must be
         // shown again when the widget is enlarged within the same layout.
         views.setViewVisibility(R.id.widget_title, if (size.showTitle) View.VISIBLE else View.GONE)
+        views.setInt(R.id.widget_title, "setMaxLines", size.titleMaxLines)
         views.setViewVisibility(R.id.widget_artist, if (size.showArtist) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_prev, if (size.showPrev) View.VISIBLE else View.GONE)
         views.setViewVisibility(
