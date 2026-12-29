@@ -35,7 +35,7 @@ on:
         default: 'false'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-release-${{ github.ref }}
@@ -187,7 +187,7 @@ jobs:
       - name: Publish Release to public repo
         if: github.ref_type == 'tag' || inputs.publish == 'true'
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.ver.outputs.tag }}
           VER: ${{ steps.ver.outputs.name }}
           CODE: ${{ steps.ver.outputs.code }}
