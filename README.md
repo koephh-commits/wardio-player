@@ -154,3 +154,8 @@ Wardio is free software under the [GNU General Public License v3.0](LICENSE), th
 <p align=center>
   <b><i></b>💫Wardio - Listen with style💫</i></b>
 </p>
+
+## 🤝 Contributors
+
+- **Mohamed Ward (MWMods)**: developer and owner
+- **Claude (Anthropic)**: AI assistant, helped with code
