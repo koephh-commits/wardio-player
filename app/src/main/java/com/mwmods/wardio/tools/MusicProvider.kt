@@ -401,13 +401,16 @@ class MusicProvider(private val context: Context) {
         // the library entirely as a result. Also explicitly accept known audio file extensions
         // by MIME type / DISPLAY_NAME so those files are found regardless of that classification.
         val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0" +
-            " OR ${MediaStore.Audio.Media.MIME_TYPE} IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" +
+            " OR ${MediaStore.Audio.Media.MIME_TYPE} IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" +
             " OR ${MediaStore.Audio.Media.DATA} LIKE ?" +
-            " OR ${MediaStore.Audio.Media.DATA} LIKE ?)"
+            " OR ${MediaStore.Audio.Media.DATA} LIKE ?)" +
+            // WMA/ASF has no Media3 extractor, so such files can never be played.
+            " AND ${MediaStore.Audio.Media.DATA} NOT LIKE ?"
         val selectionArgs = arrayOf(
             "audio/opus", "audio/ogg", "audio/x-opus+ogg", "audio/flac", "audio/x-flac",
-            "audio/mpeg", "audio/mp4", "audio/aac", "audio/x-ms-wma", "audio/x-wav", "audio/wav",
-            "%.opus", "%.ogg"
+            "audio/mpeg", "audio/mp4", "audio/aac", "audio/x-wav", "audio/wav",
+            "%.opus", "%.ogg",
+            "%.wma"
         )
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
@@ -573,7 +576,6 @@ class MusicProvider(private val context: Context) {
             "aac", "m4a" -> "AAC"
             "ogg" -> "OGG"
             "opus" -> "OPUS"
-            "wma" -> "WMA"
             "alac" -> "ALAC"
             else -> extension.uppercase()
         }
@@ -622,7 +624,7 @@ class MusicProvider(private val context: Context) {
     ): List<Song> = withContext(Dispatchers.IO) {
         if (!hasReadPermission()) return@withContext emptyList()
 
-        val audioExtensions = setOf("mp3", "flac", "wav", "aac", "m4a", "ogg", "opus", "wma", "alac")
+        val audioExtensions = setOf("mp3", "flac", "wav", "aac", "m4a", "ogg", "opus", "alac")
 
         reportProgress(onProgress) { ScanProgress(ScanPhase.DISCOVERING_FILES, 0, 0) }
         val pathsToScan = getScanCandidateFolders()

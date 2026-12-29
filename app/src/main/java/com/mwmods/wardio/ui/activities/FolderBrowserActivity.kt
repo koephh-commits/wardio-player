@@ -129,7 +129,7 @@ fun FolderBrowserScreen(
                     it.name to it.absolutePath
                 } ?: emptyList()
                 val songs = file.listFiles { f ->
-                    f.isFile && f.extension.lowercase() in setOf("mp3", "flac", "wav", "aac", "ogg", "m4a", "wma")
+                    f.isFile && f.extension.lowercase() in setOf("mp3", "flac", "wav", "aac", "ogg", "m4a")
                 }?.sortedBy { it.name }?.map { it.name to it.absolutePath } ?: emptyList()
                 subdirs to songs
             }

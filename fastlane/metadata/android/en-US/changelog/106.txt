@@ -1,0 +1,1 @@
+- Fixed: WMA files were listed in the library although the player cannot play them; they are now hidden
